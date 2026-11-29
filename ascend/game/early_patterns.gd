@@ -367,8 +367,8 @@ static func triangular(c: CanvasItem, now: int, before: int, e: float, a: Rect2)
 				ink.a *= fade
 				_grid_square(c, a, x, py, ink)
 
-static func _grid_square(c: CanvasItem, a: Rect2, x: float, y: float, ink: Color) -> void:
-	var block := Rect2(roundf(x - GRID_CELL * 0.5), roundf(y), GRID_CELL, GRID_CELL).intersection(a)
+static func _grid_square(c: CanvasItem, a: Rect2, x: float, y: float, ink: Color, cell := GRID_CELL) -> void:
+	var block := Rect2(roundf(x - cell * 0.5), roundf(y), cell, cell).intersection(a)
 	if block.has_area():
 		c.draw_rect(block, ink)
 
@@ -461,6 +461,10 @@ static func _sierpinski(c: CanvasItem, apex: Vector2, h: float, cut: float, floo
 		_sierpinski(c, apex + Vector2(-half * 0.5, half), half, cut * 2.0 - 1.0, floor_y)
 		_sierpinski(c, apex + Vector2(half * 0.5, half), half, cut * 2.0 - 1.0, floor_y)
 
+# Grow the 12-wide grid with the stage: up to 3x the shared pitch, 80% of the width, about 12 rows tall.
+static func primes_pitch(a: Rect2) -> float:
+	return clampf(minf(a.size.x * 0.8 / 12.0, a.size.y / 12.0), GRID_PITCH, 3.0 * GRID_PITCH)
+
 # Primes: the natural numbers in rows of twelve, newest row at the bottom. Primes are bright blocks and fall only
 # in four columns (1, 5, 7, 11); composites are small dim dots. A new prime also rings out, since it adds itself.
 static func primes(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> void:
@@ -468,17 +472,19 @@ static func primes(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> 
 	var active := before < now
 	var latest := now / WIDTH
 	var new_row := active and now % WIDTH == 0
-	var base := a.end.y - GRID_PITCH
+	var pitch := primes_pitch(a)
+	var cell := pitch * GRID_CELL / GRID_PITCH
+	var base := a.end.y - pitch
 	var mid := a.get_center().x
-	var rows := ceili(a.size.y / GRID_PITCH) + 1
+	var rows := ceili(a.size.y / pitch) + 1
 	for row in range(maxi(0, latest - rows), latest + 1):
-		var y := base - float(latest - row) * GRID_PITCH + ((1.0 - e) * GRID_PITCH if new_row and row < latest else 0.0)
-		var fade := edge_fade(y + GRID_CELL * 0.5, a.position.y, a.end.y + GRID_PITCH, 2.5 * GRID_PITCH)
+		var y := base - float(latest - row) * pitch + ((1.0 - e) * pitch if new_row and row < latest else 0.0)
+		var fade := edge_fade(y + cell * 0.5, a.position.y, a.end.y + pitch, 2.5 * pitch)
 		for col in range(WIDTH):
 			var i := row * WIDTH + col
 			if i < 1 or i > now:
 				continue
-			var x := mid + (col - (WIDTH - 1) * 0.5) * GRID_PITCH
+			var x := mid + (col - (WIDTH - 1) * 0.5) * pitch
 			var newest := i == now and active
 			var ink := INK if row == latest else DIM
 			ink.a *= fade
@@ -486,13 +492,14 @@ static func primes(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> 
 				if newest:
 					ink = INK.lerp(WHITE, 1.0 - e)
 					ink.a = smoothstep(0.0, 0.4, e)
-					var ring := GRID_CELL * (0.6 + 2.2 * e)
-					c.draw_arc(Vector2(x, y + GRID_CELL * 0.5), ring, 0.0, TAU, 32, Color(WHITE, 0.7 * (1.0 - e)), 1.5, true)
-				_grid_square(c, a, x, y, ink)
+					var ring := cell * (0.6 + 2.2 * e)
+					c.draw_arc(Vector2(x, y + cell * 0.5), ring, 0.0, TAU, 32, Color(WHITE, 0.7 * (1.0 - e)), maxf(1.5, cell / 6.0), true)
+				_grid_square(c, a, x, y, ink, cell)
 			else:
 				if newest:
 					ink.a = e
-				_box(c, x - 1.0, y + GRID_CELL * 0.5 - 1.0, 2.0, 2.0, ink)
+				var dot := maxf(2.0, cell * 0.22)
+				_box(c, x - dot * 0.5, y + (cell - dot) * 0.5, dot, dot, ink)
 
 static func _prime(n: int) -> bool:
 	if n < 2:
