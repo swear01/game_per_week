@@ -97,7 +97,7 @@ func _initialize() -> void:
 	passed = check_stage_jumps() and passed
 	passed = check_decimal_scale() and passed
 	if passed:
-		print("Vanish: %d series, %d taps, handoffs, credit, shortcut, carried balance and stage jumps OK" % [Growth.count(), total])
+		print("Ascend: %d series, %d taps, handoffs, credit, shortcut, carried balance and stage jumps OK" % [Growth.count(), total])
 	else:
 		push_error("Progression regression after %d normal taps" % total)
 	quit(0 if passed else 1)

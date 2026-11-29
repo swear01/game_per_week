@@ -4,6 +4,7 @@ const JourneyMark = preload("res://journey_mark.gd")
 const Run = preload("res://run.gd")
 const Growth = preload("res://growth.gd")
 const Tower = preload("res://tower.gd")
+const I18n = preload("res://i18n.gd")
 const WHITE := Color("#f0eee6")
 const GOLD := Color("#e4cfa0")
 const MUTED := Color("#a4a096")
@@ -24,7 +25,6 @@ var planned_score_height := 0.0
 var reference_size := Vector2i.ZERO
 var backing_scale := 1.0
 var detail_content := ""
-var showing_controls := false
 var finish_reveal := 0.0
 var journey_final := Rect2()
 var pointer_origin := Vector2.INF
@@ -49,7 +49,14 @@ var surge_tween: Tween
 @onready var details: PanelContainer = $Details
 @onready var detail_scroll: ScrollContainer = $Details/Scroll
 @onready var detail_label: Label = $Details/Scroll/Content/Text
-@onready var jump_button: Button = $Details/Scroll/Content/Jump
+@onready var menu: ColorRect = $Menu
+@onready var menu_panel: PanelContainer = $Menu/Panel
+@onready var menu_title: Label = $Menu/Panel/Body/Title
+@onready var menu_keys: GridContainer = $Menu/Panel/Body/Keys
+@onready var menu_resume: Button = $Menu/Panel/Body/Resume
+@onready var menu_jump: Button = $Menu/Panel/Body/Jump
+@onready var menu_language: Button = $Menu/Panel/Body/Language
+@onready var menu_quit: Button = $Menu/Panel/Body/Quit
 @onready var cheats: ColorRect = $Cheats
 @onready var cheat_back: Button = $Cheats/Body/Header/Back
 @onready var cheat_scroll: ScrollContainer = $Cheats/Body/Scroll
@@ -60,6 +67,8 @@ func _ready() -> void:
 	_configure_window()
 	_style_controls()
 	_setup_cheats()
+	_setup_menu()
+	_set_language(I18n.saved(), false)
 	grow.pressed.connect(_grow_from_button)
 	grow.focus_entered.connect(_show_focus)
 	grow.focus_exited.connect(_show_focus)
@@ -119,10 +128,15 @@ func _input(event: InputEvent) -> void:
 				_open_cheats()
 			get_viewport().set_input_as_handled()
 			return
-	if cheats.visible:
+	if cheats.visible or menu.visible:
 		if event is InputEventMouseButton and event.pressed:
 			keyboard_focus = false
-		return # Let the stage picker handle navigation and activation.
+		if menu.visible and event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE, KEY_F1]:
+			_close_menu()
+			if event.keycode == KEY_F1:
+				_toggle_details()
+			get_viewport().set_input_as_handled()
+		return # Let the stage picker or menu handle navigation and activation.
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		pointer_origin = event.position
 	elif event is InputEventKey or event is InputEventJoypadButton:
@@ -146,20 +160,14 @@ func _input(event: InputEvent) -> void:
 				if details.visible:
 					details.hide()
 				else:
-					_open_controls()
+					_open_menu()
 				get_viewport().set_input_as_handled()
 				return
 			KEY_F1:
-				if details.visible and showing_controls:
-					details.hide()
 				_toggle_details()
 				get_viewport().set_input_as_handled()
 				return
 	if details.visible:
-		if showing_controls and event.keycode == KEY_TAB and event.pressed:
-			jump_button.grab_focus()
-		elif showing_controls and jump_button.has_focus() and event.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
-			return
 		if event.pressed and event.keycode in [KEY_UP, KEY_DOWN, KEY_PAGEUP, KEY_PAGEDOWN]:
 			var stride := 24 if event.keycode in [KEY_UP, KEY_DOWN] else roundi(detail_scroll.size.y * 0.8)
 			detail_scroll.scroll_vertical += -stride if event.keycode in [KEY_UP, KEY_PAGEUP] else stride
@@ -174,13 +182,97 @@ func _input(event: InputEvent) -> void:
 		else:
 			_advance_once()
 
-func _open_controls() -> void:
-	showing_controls = true
-	detail_content = "空白鍵　成長\nEnter　 躍遷\nF1　　 數列詳情\nEsc　　 繼續遊戲"
-	if run.won:
-		detail_content = "Enter　再玩\nEsc　　返回"
-	_layout_details(0)
-	details.show()
+func _setup_menu() -> void:
+	var theme := Theme.new()
+	theme.default_font = text_font
+	theme.default_font_size = 17
+	theme.set_stylebox("normal", "Button", _box(Color("#14110b"), RULE))
+	theme.set_stylebox("hover", "Button", _box(Color("#232017"), GOLD))
+	theme.set_stylebox("pressed", "Button", _box(Color("#2d2719"), GOLD))
+	theme.set_stylebox("focus", "Button", advance.get_theme_stylebox("focus"))
+	theme.set_color("font_color", "Button", WHITE)
+	theme.set_color("font_hover_color", "Button", GOLD)
+	theme.set_color("font_focus_color", "Button", GOLD)
+	theme.set_color("font_pressed_color", "Button", GOLD)
+	menu.theme = theme
+	var panel := _box(Color("#12110d"), Color(GOLD, 0.45))
+	panel.set_content_margin_all(24.0)
+	panel.shadow_color = Color(0, 0, 0, 0.6)
+	panel.shadow_size = 18
+	menu_panel.add_theme_stylebox_override("panel", panel)
+	_set_style(menu_title, text_font, 22, GOLD)
+	menu.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed and not menu_panel.get_global_rect().has_point(event.global_position):
+			_close_menu())
+	menu_resume.pressed.connect(_close_menu)
+	menu_jump.pressed.connect(_open_cheats)
+	menu_language.pressed.connect(func() -> void:
+		_set_language("en" if _chinese() else "zh_TW")
+		menu_language.grab_focus())
+	menu_quit.pressed.connect(get_tree().quit)
+
+func _chinese() -> bool:
+	return TranslationServer.get_locale().begins_with("zh")
+
+func _set_language(locale: String, remember := true) -> void:
+	I18n.apply(locale)
+	if remember:
+		I18n.save(locale)
+	for button: Button in stage_grid.get_children():
+		button.text = Growth.title(button.get_index())
+	journey.accessibility_name = tr("整局完成度")
+	# Name each language in itself so either reader can find the switch.
+	menu_language.text = "English" if _chinese() else "中文"
+	if details.visible:
+		details.hide()
+	if menu.visible:
+		_fill_menu()
+	_refresh()
+
+func _fill_menu() -> void:
+	for child in menu_keys.get_children():
+		menu_keys.remove_child(child)
+		child.queue_free()
+	# Only shortcuts without a button below.
+	var rows := [["Enter", "再玩"]] if run.won else [[tr("空白鍵"), "成長"], ["Enter", "躍遷"], ["F1", "數列詳情"]]
+	var cap := _box(Color("#1c1a14"), RULE)
+	cap.set_content_margin(SIDE_LEFT, 8.0)
+	cap.set_content_margin(SIDE_RIGHT, 8.0)
+	for row in rows:
+		var key := Label.new()
+		key.text = row[0]
+		key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		key.add_theme_stylebox_override("normal", cap)
+		_set_style(key, numeric_font, 13, MUTED)
+		var action := Label.new()
+		action.text = tr(row[1])
+		_set_style(action, text_font, 15, WHITE)
+		menu_keys.add_child(key)
+		menu_keys.add_child(action)
+	_layout_menu()
+
+func _layout_menu() -> void:
+	# Short windows keep only the buttons.
+	menu_keys.visible = size.y >= 440.0
+	$Menu/Panel/Body/Rule.visible = menu_keys.visible
+	menu_jump.visible = not run.won
+	menu_panel.custom_minimum_size.x = minf(size.x - 28.0, 320.0)
+	menu_panel.reset_size()
+	menu_panel.position = ((size - menu_panel.size) * 0.5).round()
+
+func _open_menu() -> void:
+	details.hide()
+	_clear_gains()
+	pointer_origin = Vector2.INF
+	grow.focus_mode = Control.FOCUS_NONE
+	advance.focus_mode = Control.FOCUS_NONE
+	_fill_menu()
+	menu.show()
+	menu_resume.grab_focus()
+
+func _close_menu() -> void:
+	menu.hide()
+	_restore_play_focus()
 
 func _setup_cheats() -> void:
 	var theme := Theme.new()
@@ -189,8 +281,6 @@ func _setup_cheats() -> void:
 	theme.set_stylebox("focus", "Button", advance.get_theme_stylebox("focus"))
 	theme.set_color("font_color", "Button", WHITE)
 	cheats.theme = theme
-	jump_button.theme = theme
-	jump_button.pressed.connect(_open_cheats)
 	cheat_back.pressed.connect(_close_cheats)
 	for index in Growth.count():
 		var button := Button.new()
@@ -204,6 +294,7 @@ func _setup_cheats() -> void:
 
 func _open_cheats() -> void:
 	details.hide()
+	menu.hide()
 	_clear_gains()
 	pointer_origin = Vector2.INF
 	grow.focus_mode = Control.FOCUS_NONE
@@ -217,6 +308,9 @@ func _open_cheats() -> void:
 
 func _close_cheats() -> void:
 	cheats.hide()
+	_restore_play_focus()
+
+func _restore_play_focus() -> void:
 	grow.focus_mode = Control.FOCUS_ALL
 	advance.focus_mode = Control.FOCUS_ALL
 	if run.won:
@@ -311,8 +405,8 @@ func _refresh() -> void:
 			else:
 				finish_tween = create_tween()
 				finish_tween.tween_method(_set_finish_reveal, 0.0, 1.0, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		action_label.text = "再玩"
-		advance.accessibility_name = "再玩"
+		action_label.text = tr("再玩")
+		advance.accessibility_name = action_label.text
 		advance.disabled = replay_locked
 		return
 
@@ -324,12 +418,12 @@ func _refresh() -> void:
 	price.visible = not cost.is_empty()
 	var skip := run.can_skip()
 	advance.disabled = not ready
-	action_label.text = "Vanish" if last else "躍遷"
+	action_label.text = "Vanish" if last else tr("躍遷")
 	action_label.add_theme_color_override("font_color", GOLD if ready else MUTED)
 	stage_label.text = Growth.title(run.stage)
-	grow.accessibility_name = "成長，餘額 %s，整局第 %d / %d 系" % [score_text, run.stage + 1, Growth.count()]
-	advance.accessibility_name = "Vanish" if last else "躍遷，扣除 " + cost
-	hint.text = "躍遷將跳過" + Growth.title(run.stage + 1) if skip else ""
+	grow.accessibility_name = tr("成長，餘額 %s，整局第 %d / %d 系") % [score_text, run.stage + 1, Growth.count()]
+	advance.accessibility_name = "Vanish" if last else tr("躍遷，扣除 %s") % cost
+	hint.text = tr("躍遷將跳過%s") % Growth.title(run.stage + 1) if skip else ""
 
 	progress_fraction = clampf(float(run.step) / maxf(1.0, float(target)), 0.0, 1.0)
 	if finish_reveal > 0.0:
@@ -385,7 +479,6 @@ func _draw() -> void:
 	draw_rect(Rect2(0.0, top, size.x, 2.0), edge)
 
 func _toggle_details() -> void:
-	showing_controls = false
 	if run.won or details.visible:
 		details.hide()
 		return
@@ -393,49 +486,55 @@ func _toggle_details() -> void:
 	var is_final := run.stage == Growth.count() - 1
 	var ready := run.ready()
 	var destination := run.stage + (2 if run.can_skip() else 1)
-	var leap_info := "Vanish" if is_final else "躍遷至 %s　·　扣除 %s" % [Growth.title(destination), cost]
-	var requirement := "　·　已解鎖" if ready else ""
+	var leap_info := "Vanish" if is_final else tr("躍遷至 %s　·　扣除 %s") % [Growth.title(destination), cost]
+	var requirement := tr("　·　已解鎖") if ready else ""
 	if not ready and run.step >= target:
-		requirement = "　·　餘額不足"
-	leap_info += "\n本系 %d / %d 下%s" % [run.step, target, requirement]
+		requirement = tr("　·　餘額不足")
+	leap_info += "\n" + tr("本系 %d / %d 下%s") % [run.step, target, requirement]
 	var skip_price := run.skip_price()
 	if not skip_price.is_empty() and not run.can_skip():
-		leap_info += "\n本系跨過 %s 可跳過下一系" % skip_price
+		leap_info += "\n" + tr("本系跨過 %s 可跳過下一系") % skip_price
 	var stage_record := ""
 	if not run.previous_record.is_empty():
-		stage_record = "\n上系 %s　%s" % [run.previous_title, run.previous_record]
+		stage_record = "\n" + tr("上系 %s　%s") % [tr(run.previous_title), run.previous_record]
 	var comparison := run.comparison()
 	var comparison_line := "" if comparison.is_empty() else "\n" + comparison
 	var rule := run.display_rule()
 	if run.stage == 0:
 		rule += "\n" + Growth.value(0, run.step)
 	var growth_info := "%s%s%s\n\n%s" % [rule, stage_record, comparison_line, run.balance_detail()]
-	detail_content = leap_info + "\n\n" + growth_info + "\n\n畫面數字以 10 為底取近似值；≥ 表示已知下界；10↑^(r) k 表示 r 個箭頭。"
+	detail_content = leap_info + "\n\n" + growth_info + "\n\n" + tr("畫面數字以 10 為底取近似值；10↑^(r) k 表示 r 個箭頭。")
 	_layout_details(0)
 	details.show()
 
 func _layout_details(scroll_position: int) -> void:
-	jump_button.visible = showing_controls
-	var content_width := minf(size.x - 28.0, 250.0 if showing_controls else 660.0)
+	var content_width := minf(size.x - 28.0, 660.0)
 	var line_width := roundi(content_width - 46.0)
 	detail_label.text = _wrap_details(detail_content, line_width)
 	var available_height := minf(size.y * 0.46, 234.0)
 	var panel_height := minf(available_height, 30.0 + detail_label.text.get_slice_count("\n") * 20.0)
-	if showing_controls:
-		panel_height = minf(size.y - 28.0, 100.0 + detail_label.text.get_slice_count("\n") * 22.0)
-	var top := (size.y - panel_height) * 0.5 if showing_controls else size.y - panel_height - 14.0
+	var top := size.y - panel_height - 14.0
 	_place(details, (size.x - content_width) / 2.0, top, content_width, panel_height)
 	detail_scroll.set_deferred("scroll_vertical", scroll_position)
 
 func _wrap_details(content: String, limit: float) -> String:
 	var lines := PackedStringArray()
+	var by_word := not _chinese()
 	for paragraph in content.split("\n"):
 		var line := ""
 		for character in paragraph:
 			var candidate := line + character
 			if not line.is_empty() and _measure(text_font, candidate, 14) > limit:
-				lines.append(line)
-				line = character
+				var cut := line.rfind(" ") if by_word else -1
+				if by_word and character == " ":
+					lines.append(line)
+					line = ""
+				elif cut > 0:
+					lines.append(line.left(cut))
+					line = line.substr(cut + 1) + character
+				else:
+					lines.append(line)
+					line = character
 			else:
 				line = candidate
 		lines.append(line)
@@ -497,6 +596,8 @@ func _layout() -> void:
 	_place(ending, left, crystal_top + crystal_side + 12.0, content_width, caption_height)
 	if details.visible:
 		_layout_details(detail_scroll.scroll_vertical)
+	if menu.visible:
+		_layout_menu()
 	_fit_text()
 
 func _place(item: Control, x: float, y: float, width: float, height: float) -> void:

@@ -1,5 +1,7 @@
 extends RefCounted
 
+const I18n = preload("res://i18n.gd")
+
 const Growth = preload("res://growth.gd")
 const Polygon = preload("res://polygon.gd")
 const Scale = preload("res://scale.gd")
@@ -21,7 +23,7 @@ var _discount := 0
 var _previous_fee := ""
 var _carry: Dictionary = Scale.num(1.0) # unspent balance carried into this series
 var _fee: Dictionary = {} # price of the previous gate, earned by every tap from Graham on
-var _settled_detail := PackedStringArray()
+var _settled_detail: Array[Array] = [] # [stage, price, kept], formatted in the current language
 
 func target() -> int:
 	return Growth.safe_target(stage, _discount)
@@ -75,7 +77,7 @@ func display_value(index: int) -> String:
 
 func display_rule() -> String:
 	if _inherited_graph():
-		return "P 是上系紀錄。每一下，圖的頂點額度再加 1。"
+		return I18n.t("P 是上系紀錄。每一下，圖的頂點額度再加 1。")
 	return Growth.rule(stage, step)
 
 func balance_text() -> String:
@@ -257,7 +259,7 @@ func _increment_expression(position: int, reached: int, parameter: String) -> St
 		"factorial":
 			return "%d×%d!" % [reached + 1, reached + 1]
 		"primes":
-			return "1 + %d×[%d 為質數]" % [reached, reached]
+			return I18n.t("1 + %d×[%d 為質數]") % [reached, reached]
 		"sscg":
 			if not parameter.is_empty():
 				parameter = "P"
@@ -274,13 +276,14 @@ func _sum_text(first: String, second: String) -> String:
 
 func balance_detail() -> String:
 	var parameter := _current_parameter()
-	var lines := PackedStringArray(["起始餘額 1 元"])
-	lines.append_array(_settled_detail)
-	lines.append("再加本系新增量 %s" % _gain_expression(stage, step, parameter))
+	var lines := PackedStringArray([I18n.t("起始餘額 1 元")])
+	for entry in _settled_detail:
+		lines.append(I18n.t("%s：支付 %s，餘留 %s") % [Growth.title(entry[0]), entry[1], entry[2]])
+	lines.append(I18n.t("再加本系新增量 %s") % _gain_expression(stage, step, parameter))
 	if step > 0:
-		lines.append("本下新增量 = %s" % _sum_text(_increment_expression(stage, step, parameter), _previous_fee))
+		lines.append(I18n.t("本下新增量 = %s") % _sum_text(_increment_expression(stage, step, parameter), _previous_fee))
 	if stage + 1 < Growth.count():
-		lines.append("躍遷價 = %s" % _price_expression(stage, target(), parameter))
+		lines.append(I18n.t("躍遷價 = %s") % _price_expression(stage, target(), parameter))
 	return "\n".join(lines)
 
 func _current_parameter() -> String:
@@ -437,7 +440,7 @@ func _settle_leap(position: int, reached: int, required: int, parameter: String)
 			surplus = Scale.add(surplus, Scale.scale(_fee, float(reached - required)))
 		_carry = Scale.add(_carry, surplus)
 
-	_settled_detail.append("%s：支付 %s，餘留 %s" % [Growth.title(position), price, contribution])
+	_settled_detail.append([position, price, contribution])
 	# From Conway on, each click also earns the actual preceding gate price.
 	if Growth.key(position) == "graham" or not _fee.is_empty():
 		_fee = price_scale
@@ -453,7 +456,7 @@ func comparison() -> String:
 		if current.is_valid_int() and current.length() < 17:
 			var goal := int(current)
 			if goal <= 0:
-				return "用上一系需點 0 下"
+				return I18n.t("用上一系需點 %d 下") % 0
 			@warning_ignore("integer_division")
 			var cycles := (goal - 1) / 24
 			var needed := cycles * 8
@@ -463,7 +466,7 @@ func comparison() -> String:
 				needed += 1
 				if total >= goal:
 					break
-			return "用上一系需點 %d 下" % needed
+			return I18n.t("用上一系需點 %d 下") % needed
 	if former == "fib" and Growth.key(stage) == "double" and step <= 60:
 		var goal := 1 << step
 		var a := 1
@@ -474,10 +477,10 @@ func comparison() -> String:
 			a = b
 			b = next
 			needed += 1
-		return "用費波那契需點 %d 下" % needed
+		return I18n.t("用費波那契需點 %d 下") % needed
 	if former == "fib" and Growth.key(stage) == "double":
 		var estimate := ceili((step * log(2.0) + log(sqrt(5.0))) / log((1.0 + sqrt(5.0)) / 2.0)) - 2
-		return "用費波那契約需點 %d 下" % estimate
+		return I18n.t("用費波那契約需點 %d 下") % estimate
 	return ""
 
 func grow() -> void:
@@ -498,7 +501,7 @@ func advance() -> void:
 	if _inherited_graph():
 		record = _graph_value(step, previous_record)
 	previous_record = record
-	previous_title = Growth.title(stage)
+	previous_title = Growth.STAGES[stage][1] # translated where shown
 	stage = next_stage
 	step = 0
 	_discount = next_discount
