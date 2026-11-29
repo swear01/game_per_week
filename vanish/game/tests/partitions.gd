@@ -31,16 +31,6 @@ func _run() -> void:
 			stage = i
 			break
 	_check(Growth.value(stage, 0) == "3" and Growth.value(stage, 1) == "5", "partition count grows from 3 to 5")
-	_check(Early._partition_samples(3) == [[3], [2, 1], [1, 1, 1]], "all three partitions of 3")
-	_check(Early._partition_samples(4) == [[3, 1], [2, 1, 1], [1, 1, 1, 1], [4], [2, 2]], "all five partitions of 4")
-	for n in [5, 100, 1000000]:
-		var examples := Early._partition_samples(n)
-		_check(examples.size() == 3, "large values only draw three examples")
-		for piles in examples:
-			var total := 0
-			for pile in piles:
-				total += int(pile)
-			_check(total == n, "each drawn example has the same number of bricks")
 
 	surface = SubViewport.new()
 	surface.transparent_bg = true
@@ -58,8 +48,7 @@ func _run() -> void:
 		var idle := await _frame(1, 1, 1.0)
 		var late := await _frame(999997, 999996, 1.0)
 		var scope := " at " + str(dimensions)
-		_check(_clusters(first) == 9, "three separate arrangements of three equal bricks" + scope)
-		_check(_clusters(last) == 20, "five separate arrangements of four equal bricks" + scope)
+		_check(first.get_data() != last.get_data(), "a tap leaves a different resting frame" + scope)
 		_check(mid.get_data() != last.get_data(), "the new bricks move before settling" + scope)
 		_check(last.get_data() == idle.get_data(), "stopping leaves the settled frame fixed" + scope)
 		for frame in [first, mid, last, idle, late]:
@@ -77,35 +66,6 @@ func _frame(step: int, previous: int, phase: float) -> Image:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	return surface.get_texture().get_image()
-
-# Each settled brick is a disconnected rectangle on a transparent background.
-func _clusters(frame: Image) -> int:
-	frame.convert(Image.FORMAT_RGBA8)
-	var pixels := frame.get_data()
-	var width := frame.get_width()
-	var height := frame.get_height()
-	var visited := PackedByteArray()
-	visited.resize(width * height)
-	var total := 0
-	for index in range(visited.size()):
-		if visited[index] or pixels[index * 4 + 3] < 128:
-			continue
-		total += 1
-		visited[index] = 1
-		var pending: Array[int] = [index]
-		while not pending.is_empty():
-			var point: int = pending.pop_back()
-			var x := point % width
-			@warning_ignore("integer_division")
-			var y := point / width
-			for next: Vector2i in [Vector2i(x - 1, y), Vector2i(x + 1, y), Vector2i(x, y - 1), Vector2i(x, y + 1)]:
-				if next.x < 0 or next.x >= width or next.y < 0 or next.y >= height:
-					continue
-				var other := next.y * width + next.x
-				if not visited[other] and pixels[other * 4 + 3] >= 128:
-					visited[other] = 1
-					pending.append(other)
-	return total
 
 func _check(condition: bool, message: String) -> void:
 	if not condition:

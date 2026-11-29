@@ -25,9 +25,9 @@ static func draw(c: CanvasItem, key: String, now: int, before: int, e: float, a:
 		"primes": primes(c, now, a)
 		"lattice_circle": lattice(c, now, before, e, a)
 		"sandpile": sandpile(c, now, before, e, a)
-		"square_partitions": squares(c, Growth.square_partition_size(now), a)
+		"square_partitions": squares(c, now, before, e, a)
 		"partitions": ferrers(c, now, before, e, a)
-		"plane_partitions": plane(c, mini(now, INT_MAX - 3) + 3, a)
+		"plane_partitions": plane(c, now, before, e, a)
 		_: return
 
 static func _box(c: CanvasItem, x: float, y: float, w: float, h: float, color: Color) -> void:
@@ -35,56 +35,67 @@ static func _box(c: CanvasItem, x: float, y: float, w: float, h: float, color: C
 	var top := roundf(y)
 	c.draw_rect(Rect2(left, top, maxf(1.0, roundf(x + w) - left), maxf(1.0, roundf(y + h) - top)), color)
 
-# Reveal the integer points on the actual annulus, in the order the expanding circle meets them.
+static func _age_color(age: float, span: float) -> Color:
+	return INK.lerp(DIM, clampf(age / span, 0.0, 1.0))
+
+# The disc always fits the window; the pull-back is the sense of scale.
+static func _lattice_pitch(r: int, a: Rect2) -> float:
+	return minf(18.0, minf(a.size.x, a.size.y) * 0.46 / (float(r) + 0.6))
+
+# Integer points of the disc, lit in the order the growing circle meets them. Each shell is one tap; older shells cool.
 static func lattice(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> void:
 	var r := mini(now, INT_MAX - 1) + 1
-	var origin := a.get_center()
-	var extent := minf(a.size.x, a.size.y) * 0.46
-	var pitch := minf(22.0, extent / (float(r) + 0.55))
 	var tapping := before < now
+	var base := r - 1 if tapping else r # shell that is gold at rest before this tap
+	var pitch := lerpf(_lattice_pitch(r - 1, a), _lattice_pitch(r, a), e) if tapping else _lattice_pitch(r, a)
 	var sweep := float(r - 1) + e if tapping else float(r)
-	var old_radius := (r - 1) * pitch
+	var origin := a.get_center()
+	var fade := e if tapping else 0.0
 	if pitch < 3.2:
-		c.draw_circle(origin, old_radius, SHADE, true, -1.0, true)
-	c.draw_arc(origin, r * pitch, 0, TAU, 112, OUTLINE, 1.0, true)
-	if tapping and old_radius > 0.0:
-		c.draw_arc(origin, old_radius, 0, TAU, 112, DIM, 1.0, true)
-	c.draw_arc(origin, maxf(0.1, sweep * pitch), 0, TAU, 112, INK, 1.5, true)
-	# At subpixel spacing the disc is continuous at this resolution.
-	if r > 320:
+		# Too dense for single points: the disc is a solid, its newest shells are rings.
+		c.draw_circle(origin, sweep * pitch, FILL, true, -1.0, true)
+		for j in range(r, maxi(r - 8, 0), -1):
+			var outer := minf(float(j), sweep)
+			if outer <= j - 1:
+				continue
+			c.draw_arc(origin, (outer + j - 1) * 0.5 * pitch, 0, TAU, 128, _age_color(maxf(0.0, base - j + fade), 8.0),
+				maxf(1.5, (outer - j + 1) * pitch), true)
 		return
-	var outer_squared := r * r
-	var inner_squared := (r - 1) * (r - 1)
+	var dot := clampf(pitch * 0.3, 0.7, 6.0)
 	for x in range(-r, r + 1):
-		var last_y := floori(sqrt(outer_squared - x * x))
-		var inner_y := floori(sqrt(inner_squared - x * x)) if absi(x) < r else -1
-		if pitch >= 3.2:
-			for y in range(-inner_y, inner_y + 1):
-				c.draw_circle(origin + Vector2(x, y) * pitch, maxf(0.8, pitch * 0.24), DIM)
-		for y in range(inner_y + 1, last_y + 1):
-			var distance := sqrt(x * x + y * y)
-			var reached := not tapping or distance <= sweep
-			var color := WHITE if reached and now > 0 else (DIM if reached else FILL)
-			var dot := clampf(pitch * (0.30 if reached else 0.10), 0.55, 6.5)
-			c.draw_circle(origin + Vector2(x, y) * pitch, dot, color)
+		var last_y := floori(sqrt(float(r * r - x * x)))
+		for y in range(0, last_y + 1):
+			var d := sqrt(float(x * x + y * y))
+			if d > sweep:
+				continue
+			var color := _age_color(maxf(0.0, base - ceilf(d) + fade), 8.0)
+			var size := dot
+			if tapping and d > r - 1:
+				var t := clampf((sweep - d) / 0.35, 0.0, 1.0)
+				size = dot * (1.0 + 0.9 * sin(PI * t))
+				color = WHITE.lerp(INK, clampf(t * 1.6, 0.0, 1.0))
+			c.draw_circle(origin + Vector2(x, y) * pitch, size, color)
 			if y > 0:
-				c.draw_circle(origin + Vector2(x, -y) * pitch, dot, color)
+				c.draw_circle(origin + Vector2(x, -y) * pitch, size, color)
+
+static func _sand_cell(n: int, a: Rect2) -> float:
+	return clampf(a.size.x * 0.94 / (n + 2.0), 1.5, 14.0)
 
 # n grains dropped on the origin settle by toppling (≥2 grains → one to each side). Stable pile: |x| ≤ n/2, and the
 # origin is empty exactly when n is even. even → odd just fills the origin; odd → even splits and travels outward.
+# The avalanche front sweeps out and back on every even tap, however wide the pile; the camera pulls back as it widens.
 static func sandpile(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> void:
 	var tapping := before < now
-	var wmax := clampi(floori((a.size.x / 8.0 - 1.0) / 2.0), 2, 40)
-	var hw := mini(now / 2 + 1, wmax)
-	var cs := clampf(minf(floorf(a.size.x / (2 * hw + 1)), floorf(a.size.y / 4.0)), 3.0, 20.0)
+	var cs := lerpf(_sand_cell(before, a), _sand_cell(now, a), e) if tapping else _sand_cell(now, a)
+	var hw := mini((now >> 1) + 1, floori(a.size.x * 0.5 / cs) + 1)
 	var mid := a.get_center().x
-	var ground := a.position.y + 0.76 * a.size.y
+	var ground := a.get_center().y + cs
 	var drop := clampf(e / 0.2, 0.0, 1.0) if tapping else 1.0
 	var cascade := tapping and now % 2 == 0
 	var mv := 0
 	var k := -1 # cascade round; -1 while the new grain is still falling
 	if cascade:
-		mv = now / 2 - 1
+		mv = (now >> 1) - 1
 		if drop >= 1.0:
 			var progress := clampf((e - 0.2) / 0.8, 0.0, 1.0)
 			var end_round := 2 * mv + 1
@@ -96,28 +107,21 @@ static func sandpile(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -
 			else:
 				# Sample the actual final return, skipping the distant part of the cascade.
 				k = end_round - ceili(2.0 * (1.0 - progress) * visible)
+	var gap := 1.0 if cs >= 4.0 else 0.0
+	var ch := maxf(cs, 3.0) # a pile too wide for square cells stays a readable strip
 	for x in range(-hw, hw + 1):
-		var now_count := _stable(x, now)
-		var was := _stable(x, now - 1) if now > 0 else 0
+		var count := _stable(x, now)
 		if cascade:
-			now_count = _sand(x, k, mv) if k >= 0 else int(absi(x) <= mv)
-			was = _sand(x, k - 1, mv) if k > 0 else int(absi(x) <= mv)
+			count = _sand(x, k, mv) if k >= 0 else int(absi(x) <= mv)
 		elif tapping and drop < 1.0:
-			now_count = was # the grain has not landed yet
+			count = _stable(x, now - 1) # the grain has not landed yet
 		var left := mid + x * cs - cs / 2.0
-		for g in range(now_count):
-			_box(c, left, ground - (g + 1) * cs, cs - 1.0, cs - 1.0, INK if now_count != was or now_count == 2 else DIM)
-		if was > now_count and not cascade: # what the last press emptied
-			c.draw_rect(Rect2(roundf(left), roundf(ground - was * cs), cs - 1.0, cs - 1.0), OUTLINE, false, 1.0)
+		var edge := _age_color(float((now >> 1) - absi(x)), 6.0)
+		for g in range(count):
+			_box(c, left, ground - (g + 1) * ch, cs - gap, ch - gap, (WHITE if g == 1 else INK) if count == 2 else edge)
 	if tapping and drop < 1.0: # the falling grain
-		var landing := ground - ((1 if now % 2 == 0 else 0) + 1) * cs
-		_box(c, mid - cs / 2.0, lerpf(a.position.y, landing, drop * drop), cs - 1.0, cs - 1.0, WHITE)
-	if now / 2 + 1 > wmax: # the pile continues beyond the window
-		for side in [-1, 1]:
-			for i in range(3):
-				c.draw_rect(Rect2(clampf(mid + side * (hw + 0.5) * cs - 1 + side * i * 3, a.position.x, a.end.x - 1), ground - cs * 1.5, 1, 1), OUTLINE)
-	c.draw_rect(Rect2(mid - cs, ground + 1, 2.0 * cs, 1), OUTLINE) # origin tick
-	c.draw_rect(Rect2(roundf(mid) - 1, ground + 1, 2, 2), WHITE)
+		var landing := ground - ((1 if now % 2 == 0 else 0) + 1) * ch
+		_box(c, mid - cs / 2.0, lerpf(a.position.y, landing, drop * drop), cs - gap, ch - gap, WHITE)
 
 static func _stable(x: int, n: int) -> int:
 	return 1 if absi(x) <= n / 2 and (x != 0 or n % 2 == 1) else 0
@@ -432,100 +436,191 @@ static func _tri_root(s: int) -> int:
 		k += 1
 	return k
 
-# Removing one singleton gives a bijection to the previous size. The two
-# remaining partitions of four have no singleton and are genuinely new.
-static func _partition_samples(s: int) -> Array[Array]:
-	if s == 3:
-		return [[3], [2, 1], [1, 1, 1]]
-	if s == 4:
-		return [[3, 1], [2, 1, 1], [1, 1, 1, 1], [4], [2, 2]]
-	return [[s], [s - 1, 1], [s - 2, 2]]
+# p(0..m) as floats by Euler's pentagonal recurrence (exact below 2^53, far beyond what is drawn).
+static func _p_table(m: int) -> PackedFloat64Array:
+	var p := PackedFloat64Array()
+	p.resize(m + 1)
+	p[0] = 1.0
+	for j in range(1, m + 1):
+		var total := 0.0
+		var k := 1
+		while k * (3 * k - 1) / 2 <= j:
+			var sign := 1.0 if k % 2 == 1 else -1.0
+			total += sign * p[j - k * (3 * k - 1) / 2]
+			if k * (3 * k + 1) / 2 <= j:
+				total += sign * p[j - k * (3 * k + 1) / 2]
+			k += 1
+		p[j] = total
+	return p
 
+# ln p(j): exact while the table reaches, Hardy–Ramanujan beyond.
+static func _p_ln(p: PackedFloat64Array, j: int) -> float:
+	if j < p.size():
+		return log(p[j])
+	return PI * sqrt(2.0 * j / 3.0) - log(4.0 * j * sqrt(3.0))
+
+static func _spiral(i: int) -> Vector2:
+	if i == 0:
+		return Vector2.ZERO
+	var k := ceili((sqrt(float(i + 1)) - 1.0) / 2.0)
+	while (2 * k + 1) * (2 * k + 1) <= i:
+		k += 1
+	while k > 1 and (2 * k - 1) * (2 * k - 1) > i:
+		k -= 1
+	var t := i - (2 * k - 1) * (2 * k - 1)
+	var side := 2 * k
+	var pos := t % side
+	match t / side:
+		0: return Vector2(k, -k + 1 + pos)
+		1: return Vector2(k - 1 - pos, k)
+		2: return Vector2(-k, k - 1 - pos)
+		_: return Vector2(-k + 1 + pos, -k)
+
+static func _part_cell(count: float, a: Rect2) -> float:
+	return minf(10.0, a.size.y * 0.92 / (sqrt(count) + 1.0))
+
+# Every partition of s is one dot. The partitions that contain a 1 are exactly the partitions of s-1 with a 1 added, so
+# the last whole becomes the core of the next and only the genuinely new partitions are added around it.
 static func ferrers(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> void:
 	var s := mini(now, INT_MAX - 3) + 3
-	var examples := _partition_samples(s)
-	var unit := minf(14.0, minf(a.size.x / 20.0, a.size.y / (12.0 if s <= 4 else 7.0)))
-	var spacing := unit * 1.18
-	var slot := minf(a.size.x / 3.0, unit * 7.5)
-	for i in examples.size():
-		var regroup := s == 4 and i >= 3
-		var mid := a.get_center().x + (i - (3.5 if regroup else 1.0)) * slot
-		var ground := a.get_center().y - unit if s <= 4 and not regroup else a.end.y - unit * 0.4
-		var top := a.get_center().y + unit * 0.25 if regroup else a.position.y + unit * 0.3
-		var actual: Array = examples[i]
-		var added := s == 4 and not regroup
-		var motion := s == 4 and before < now
-		var progress := 1.0
-		if motion:
-			progress = clampf((e - 0.38) / 0.62, 0.0, 1.0) if regroup else clampf(e / 0.44, 0.0, 1.0)
-		if regroup and motion and e < 0.38:
-			continue
-		_partition_piles(c, actual, mid, ground, top, unit, spacing, added, regroup, progress)
+	var tapping := before < now
+	var base := s - 1 if tapping else s
+	var fade := e if tapping else 0.0
+	var p := _p_table(mini(s, 120))
+	var origin := a.get_center()
+	var count := p[s] if s < p.size() else exp(_p_ln(p, s))
+	var previous := p[s - 1] if s - 1 < p.size() else exp(_p_ln(p, s - 1))
+	var g := lerpf(_part_cell(previous, a), _part_cell(count, a), e) if tapping else _part_cell(count, a)
+	if g >= 3.0:
+		var generation := 0
+		var gap := 1.0 if g >= 4.0 else 0.0
+		for i in int(count):
+			while generation < s and float(i) >= p[generation]:
+				generation += 1
+			var color := _age_color(maxf(0.0, base - generation + fade), 6.0)
+			var half := (g - gap) * 0.5
+			if tapping and i >= int(previous):
+				var t := clampf((e - 0.1) / 0.6, 0.0, 1.0)
+				half *= 0.4 + 0.6 * t + 0.6 * sin(PI * t)
+				color = WHITE.lerp(INK, t)
+			var at := origin + _spiral(i) * g
+			c.draw_rect(Rect2(at - Vector2.ONE * half, Vector2.ONE * half * 2.0), color)
+		return
+	# Too many for dots: nested squares whose areas are the partition counts of the last few sizes.
+	var reference := lerpf(_p_ln(p, s - 1), _p_ln(p, s), e) if tapping else _p_ln(p, s)
+	var side := a.size.y * 0.92
+	for j in range(s, maxi(s - 8, 1) - 1, -1):
+		var half := side * 0.5 * exp((_p_ln(p, j) - reference) * 0.5)
+		var color := _age_color(maxf(0.0, base - j + fade), 8.0)
+		if j == s and tapping:
+			color.a = e
+		c.draw_rect(Rect2(origin - Vector2.ONE * half, Vector2.ONE * half * 2.0), color)
 
-static func _partition_piles(c: CanvasItem, sizes: Array, mid: float, ground: float, top: float, unit: float, spacing: float, added: bool, regroup: bool, progress: float) -> void:
-	var prior_columns := sizes.size() - int(added)
-	var left := mid - (prior_columns - 1) * spacing * 0.5
-	var visible_rows := maxi(1, floori((ground - top) / spacing))
-	var placed := 0
-	for column in sizes.size():
-		var rows: int = sizes[column]
-		for row in mini(rows, visible_rows):
-			var at := Vector2(left + column * spacing, ground - (row + 0.5) * spacing)
-			var color := INK
-			if added and column == sizes.size() - 1:
-				at.y -= (1.0 - progress) * unit * 1.8
-				color.a = progress
-			elif regroup:
-				# The same four visible blocks move from a loose row into two alternative arrangements.
-				at = Vector2(mid + (placed - 1.5) * spacing, ground - 0.5 * spacing).lerp(at, progress)
-			c.draw_rect(Rect2(at - Vector2.ONE * unit * 0.46, Vector2.ONE * unit * 0.92), color)
-			placed += 1
-		if rows > visible_rows:
-			# The tall pile continues above this drawing window. Do not fake a whole stack.
-			var x := left + column * spacing
-			var y := ground - (visible_rows - 0.5) * spacing
-			c.draw_rect(Rect2(x - unit * 0.46, top, unit * 0.92, maxf(0.0, y - top)), INK)
-
-# Blocks are repacked into the biggest squares that fit (1, 4, 9, …).
-static func squares(c: CanvasItem, s: int, a: Rect2) -> void:
+static func _sq_sides(blocks: int) -> Array[int]:
 	var sides: Array[int] = []
-	var rest := maxi(0, s)
-	var total := 0
+	var rest := maxi(0, blocks)
 	while rest > 0:
 		var side := int(sqrt(float(rest)))
-		while side > rest / side:
+		while side * side > rest:
 			side -= 1
+		while (side + 1) * (side + 1) <= rest:
+			side += 1
 		sides.append(side)
-		total += side
 		rest -= side * side
-	if sides.is_empty():
-		return
-	var gap := 2.0
-	var u := minf(14.0, minf((a.size.x - gap * sides.size()) / total, a.size.y / sides[0]))
-	var x := a.get_center().x - (total * u + gap * (sides.size() - 1)) / 2.0
-	for index in range(sides.size()):
-		var px := sides[index] * u
-		c.draw_rect(Rect2(x, a.end.y - px, px, px), DIM if index % 2 == 0 else OUTLINE)
-		if u >= 4.0:
-			for line in range(1, sides[index]):
-				c.draw_rect(Rect2(roundf(x + line * u), a.end.y - px, 1, px), SHADE)
-				c.draw_rect(Rect2(x, roundf(a.end.y - px + line * u), px, 1), SHADE)
-		x += px + gap
+	return sides
 
-# Cubes are added in order of i+j+k (every prefix is a valid plane partition: heights never rise along either axis).
-static func plane(c: CanvasItem, s: int, a: Rect2) -> void:
+static func _sq_width(sides: Array[int]) -> float:
+	var total := float(sides.size() - 1)
+	for side in sides:
+		total += side
+	return total
+
+# Which square holds block i.
+static func _sq_owner(sides: Array[int], i: int) -> int:
+	var rest := i
+	for index in sides.size():
+		rest -= sides[index] * sides[index]
+		if rest < 0:
+			return index
+	return sides.size()
+
+static func _sq_unit(sides: Array[int], a: Rect2) -> float:
+	return clampf(minf(a.size.x * 0.94 / _sq_width(sides), a.size.y * 0.9 / sides[0]), 0.05, 14.0)
+
+# Top-left of every block. Each square is filled in L-shaped shells, so a square that gets bigger keeps its old blocks put.
+static func _sq_points(sides: Array[int], u: float, a: Rect2) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	var x := a.get_center().x - _sq_width(sides) * u * 0.5
+	var bottom := a.get_center().y + sides[0] * u * 0.5
+	for side in sides:
+		for t in side * side:
+			var m := floori(sqrt(float(t)))
+			var q := t - m * m
+			var col := q if q <= m else m
+			var row := m if q <= m else 2 * m - q
+			points.append(Vector2(x + col * u, bottom - (row + 1) * u))
+		x += (side + 1) * u
+	return points
+
+# Blocks are repacked into the biggest squares that fit (1, 4, 9, …). One new block drops in per tap; whenever the greedy
+# packing changes, the very same blocks fly to their new squares.
+static func squares(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> void:
+	var blocks := Growth.square_partition_size(now)
+	var tapping := before < now
+	var sides := _sq_sides(blocks)
+	var u := _sq_unit(sides, a)
+	var previous_sides := _sq_sides(blocks - 1) if tapping else sides
+	if tapping:
+		u = lerpf(_sq_unit(previous_sides, a), u, e)
+	if u < 2.5 or blocks > 6000:
+		# Squares as solids once single blocks are only a few pixels.
+		var x := a.get_center().x - _sq_width(sides) * u * 0.5
+		var bottom := a.get_center().y + sides[0] * u * 0.5
+		for index in sides.size():
+			c.draw_rect(Rect2(x, bottom - sides[index] * u, sides[index] * u, sides[index] * u), DIM if index == 0 else INK)
+			x += (sides[index] + 1) * u
+		return
+	var here := _sq_points(sides, u, a)
+	var there := _sq_points(previous_sides, u, a) if tapping else here
+	var edge := maxf(1.0, u - (1.0 if u >= 4.0 else 0.0))
+	for i in here.size():
+		var at := here[i]
+		var color := DIM.lerp(INK, clampf((i - (blocks - 19)) / 18.0, 0.0, 1.0))
+		if tapping and i >= there.size():
+			at.y -= (1.0 - e) * 6.0 * u
+			color = Color(WHITE, clampf(e * 3.0, 0.0, 1.0))
+		elif tapping:
+			at = there[i].lerp(here[i], e)
+			if _sq_owner(sides, i) != _sq_owner(previous_sides, i):
+				color = color.lerp(WHITE, 0.7 * sin(PI * e))
+		c.draw_rect(Rect2(at, Vector2(edge, edge)), color)
+
+static func _plane_d(s: int) -> int:
 	var d := floori(pow(6.0 * s, 1.0 / 3.0))
 	while _tetra(d) < 0 or _tetra(d) > s:
 		d -= 1
 	while _tetra(d + 1) >= 0 and _tetra(d + 1) <= s:
 		d += 1
+	return d
+
+static func _plane_span(s: int, short_side: float) -> int:
+	return mini(_plane_d(s), clampi(floori(short_side / 5.0) - 1, 1, 20))
+
+# Cubes are added in order of i+j+k (every prefix is a valid plane partition: heights never rise along either axis).
+# The newest cube drops onto its column.
+static func plane(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> void:
+	var s := mini(now, INT_MAX - 3) + 3
+	var tapping := before < now
+	var d := _plane_d(s)
 	var rem := s - _tetra(d)
 
 	# Keep the origin and last full-view scale when the lower layers fall out of view.
 	var short_side := minf(a.size.x, a.size.y)
-	var capacity := clampi(floori(short_side / 5.0) - 1, 1, 20)
-	var span := mini(d, capacity)
-	var u := minf(14.0, short_side / (2.0 * span + 6.0))
+	var span := _plane_span(s, short_side)
+	var u := short_side / (2.0 * span + 6.0)
+	if tapping:
+		u = lerpf(short_side / (2.0 * _plane_span(s - 1, short_side) + 6.0), u, e)
+	u = minf(14.0, u)
 	var v := u * 0.7
 	var origin := a.get_center()
 	# Above the horizontal cut at d - span, the column height is span - i - j.
@@ -538,16 +633,26 @@ static func plane(c: CanvasItem, s: int, a: Rect2) -> void:
 			var z := float(span - sum + int(fresh))
 			if z <= 0.0:
 				continue
-			var top := _iso(origin, u, v, i, j, z)
-			var right := _iso(origin, u, v, i + 1, j, z)
-			var front := _iso(origin, u, v, i + 1, j + 1, z)
-			var left := _iso(origin, u, v, i, j + 1, z)
-			var drop := Vector2(0, z * v)
-			c.draw_colored_polygon(PackedVector2Array([left, front, front + drop, left + drop]), OUTLINE)
-			c.draw_colored_polygon(PackedVector2Array([right, front, front + drop, right + drop]), FILL)
 			var face := WHITE if newest else (INK if fresh else DIM)
-			c.draw_colored_polygon(PackedVector2Array([top, right, front, left]), face)
-			c.draw_polyline(PackedVector2Array([top, right, front, left, top]), SHADE, 1.0, true)
+			if newest and tapping:
+				var lift := (1.0 - e) * 4.0
+				_plane_prism(c, origin, u, v, i, j, 0.0, z - 1.0, DIM)
+				_plane_prism(c, origin, u, v, i, j, z - 1.0 + lift, z + lift, face, clampf(e * 3.0, 0.0, 1.0))
+			else:
+				_plane_prism(c, origin, u, v, i, j, 0.0, z, face)
+
+static func _plane_prism(c: CanvasItem, origin: Vector2, u: float, v: float, i: int, j: int, z_bottom: float, z_top: float, face: Color, alpha := 1.0) -> void:
+	if z_top <= z_bottom:
+		return
+	var top := _iso(origin, u, v, i, j, z_top)
+	var right := _iso(origin, u, v, i + 1, j, z_top)
+	var front := _iso(origin, u, v, i + 1, j + 1, z_top)
+	var left := _iso(origin, u, v, i, j + 1, z_top)
+	var drop := Vector2(0, (z_top - z_bottom) * v)
+	c.draw_colored_polygon(PackedVector2Array([left, front, front + drop, left + drop]), Color(OUTLINE, alpha))
+	c.draw_colored_polygon(PackedVector2Array([right, front, front + drop, right + drop]), Color(FILL, alpha))
+	c.draw_colored_polygon(PackedVector2Array([top, right, front, left]), Color(face, alpha))
+	c.draw_polyline(PackedVector2Array([top, right, front, left, top]), Color(SHADE, alpha), 1.0, true)
 
 static func _diagonal_start(d: int, i: int) -> int:
 	return i * (d + 1) - _tri(i - 1)
