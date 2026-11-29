@@ -287,7 +287,7 @@ static func _tree(p, n: int, phase: float, _machine: Dictionary) -> void:
 	var gap: float = sqrt(PI * TREE_AX * TREE_AY / c)
 	var stride: int = maxi(1, ceili(c / 900.0))
 	var j: int = 1
-	while float(j) <= c:
+	while float(j) < c + 1.0: # the next glyph grows in with g
 		var rho: float = sqrt(float(j - 1) / c)
 		var th: float = float(j) * 2.399963
 		var at: Vector2 = Vector2(36.0 + TREE_AX * rho * cos(th), 12.5 + TREE_AY * rho * sin(th))
