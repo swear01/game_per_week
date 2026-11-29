@@ -32,7 +32,7 @@ func _initialize() -> void:
 	ok = ok and tower.step == 0 and not tower.is_processing()
 	ok = check_four_grains() and ok
 	if ok:
-		print("Vanish: leap, immediate input, idle and reduced motion OK")
+		print("Ascend: leap, immediate input, idle and reduced motion OK")
 	else:
 		push_error("Motion regression")
 	quit(0 if ok else 1)

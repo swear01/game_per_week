@@ -1,5 +1,7 @@
 extends RefCounted
 
+const I18n = preload("res://i18n.gd")
+
 const Polygon = preload("res://polygon.gd")
 
 const STAGES := [
@@ -69,7 +71,7 @@ static func key(stage: int) -> String:
 
 
 static func title(stage: int) -> String:
-	return String(STAGES[stage][1])
+	return I18n.t(STAGES[stage][1])
 
 
 static func budget(stage: int) -> int:
@@ -106,7 +108,7 @@ static func value(stage: int, step: int) -> String:
 			if n == 0:
 				return "0"
 			if n > EXACT_ARITHMETIC_STEPS:
-				return "Σ 1/%s（k = 1…%d）" % ["√k" if root else "k", n]
+				return I18n.t("Σ 1/%s（k = 1…%d）") % ["√k" if root else "k", n]
 			var sum := 0.0
 			for i in range(1, n + 1):
 				sum += 1.0 / (sqrt(float(i)) if root else float(i))
@@ -115,7 +117,7 @@ static func value(stage: int, step: int) -> String:
 			return str(golomb(mini(n, INT_MAX - 1) + 1))
 		"wave":
 			if n > 1000000:
-				return "24 × ⌊%d/8⌋ + 前 %d 項加量" % [n, n % 8]
+				return I18n.t("24 × ⌊%d/8⌋ + 前 %d 項加量") % [n, n % 8]
 			@warning_ignore("integer_division")
 			var total := (n / 8) * 24
 			for i in range(n % 8):
@@ -123,22 +125,22 @@ static func value(stage: int, step: int) -> String:
 			return str(total)
 		"log_add":
 			if n > 1000000:
-				return "Σ (1 + ⌊log₂ k⌋)（k = 1…%d）" % n
+				return I18n.t("Σ (1 + ⌊log₂ k⌋)（k = 1…%d）") % n
 			var bits := _bit_length(n)
 			return str((n + 1) * bits - (1 << bits) + 1)
 		"triangular":
 			if n > 1000000:
-				return "%d + Σ Tₖ（Tₖ ≤ %d）" % [n, n]
+				return I18n.t("%d + Σ Tₖ（Tₖ ≤ %d）") % [n, n]
 			var bursts := int((sqrt(8.0 * float(n) + 1.0) - 1.0) / 2.0)
 			@warning_ignore("integer_division")
 			return str(n + bursts * (bursts + 1) * (bursts + 2) / 6)
 		"rule90":
 			if n > 1000000:
-				return "Σ 2^popcount(k)（k = 0…%d）" % n
+				return I18n.t("Σ 2^popcount(k)（k = 0…%d）") % n
 			return str(_rule90_total(n))
 		"primes":
 			if n > EXACT_ARITHMETIC_STEPS:
-				return "%d + Σ p（p 為質數，p ≤ %d）" % [n, n]
+				return I18n.t("%d + Σ p（p 為質數，p ≤ %d）") % [n, n]
 			var total := n
 			for i in range(2, n + 1):
 				if _is_prime(i):
@@ -146,18 +148,18 @@ static func value(stage: int, step: int) -> String:
 			return str(total)
 		"lattice_circle":
 			if n > EXACT_ARITHMETIC_STEPS:
-				return "格點數（r = %d）" % (n + 1)
+				return I18n.t("格點數（r = %d）") % (n + 1)
 			return str(_circle_points(n + 1))
 		"sandpile":
 			if n > 1000000:
-				return "%d + Σ k²（k = 1…⌊%d/2⌋）" % [n, n]
+				return I18n.t("%d + Σ k²（k = 1…⌊%d/2⌋）") % [n, n]
 			var radius := n >> 1
 			@warning_ignore("integer_division")
 			return str(n + radius * (radius + 1) * (radius * 2 + 1) / 6)
 		"square_partitions":
 			var blocks := square_partition_size(n)
 			if blocks > 400:
-				return "平方分割(%d)" % blocks
+				return I18n.t("平方分割(%d)") % blocks
 			return str(_partitions(blocks, true))
 		"partitions":
 			if n > 397:
@@ -184,7 +186,7 @@ static func value(stage: int, step: int) -> String:
 			if digits <= 15:
 				return PI_DIGITS.left(digits)
 			if digits <= PI_DIGITS.length():
-				return "%s…%s（%d 位）" % [PI_DIGITS.left(7), PI_DIGITS.substr(digits - 4, 4), digits]
+				return I18n.t("%s…%s（%d 位）") % [PI_DIGITS.left(7), PI_DIGITS.substr(digits - 4, 4), digits]
 			return "⌊π × 10^%d⌋" % n
 		"factorial":
 			if n > 18:
@@ -274,75 +276,75 @@ static func rule(stage: int, step: int) -> String:
 	var n := maxi(step, 0)
 	match key(stage):
 		"harmonic":
-			return "下一下加 1/%d。" % (n + 1)
+			return I18n.t("下一下加 1/%d。") % (n + 1)
 		"inverse_sqrt":
-			return "下一下加 1/√%d。" % (n + 1)
+			return I18n.t("下一下加 1/√%d。") % (n + 1)
 		"wave":
-			return "下一下加 %d。八下走完一輪。" % WAVE[n % 8]
+			return I18n.t("下一下加 %d。八下走完一輪。") % WAVE[n % 8]
 		"lattice_circle":
-			return "半徑 %d → %d，重數圓內和圓周上的格點。" % [n + 1, n + 2]
+			return I18n.t("半徑 %d → %d，重數圓內和圓周上的格點。") % [n + 1, n + 2]
 		"square_partitions":
-			return "%d → %d 塊，只准用 1、4、9、16…塊一包。" % [square_partition_size(n), square_partition_size(n + 1)]
+			return I18n.t("%d → %d 塊，只准用 1、4、9、16…塊一包。") % [square_partition_size(n), square_partition_size(n + 1)]
 		"partitions":
-			return "每下加一塊，計算不分順序的拆法。3 塊有 3 種，4 塊有 5 種。積木多時只畫部分拆法。"
+			return I18n.t("每下加一塊，計算不分順序的拆法。3 塊有 3 種，4 塊有 5 種。積木多時只畫部分拆法。")
 		"plane_partitions":
-			return "%d → %d 塊，排列成兩個方向都不升高的地形。" % [n + 3, n + 4]
+			return I18n.t("%d → %d 塊，排列成兩個方向都不升高的地形。") % [n + 3, n + 4]
 		"pi_digits":
 			if n + 1 < PI_DIGITS.length():
-				return "舊值乘 10，接上下一位 %s。" % PI_DIGITS.substr(n + 1, 1)
-			return "舊值乘 10，接上 π 的下一位。"
+				return I18n.t("舊值乘 10，接上下一位 %s。") % PI_DIGITS.substr(n + 1, 1)
+			return I18n.t("舊值乘 10，接上 π 的下一位。")
 		"fib":
 			if n > 90 and n <= 1000000:
 				# In Binet's formula the omitted term at F(93) has relative magnitude < 10^-38.
 				var phi := (1.0 + sqrt(5.0)) / 2.0
 				var magnitude := ((n + 2) * log(phi) - 0.5 * log(5.0)) / log(10.0)
-				return "末兩項相加。目前約 " + _scientific(magnitude)
+				return I18n.t("末兩項相加。目前約 %s") % _scientific(magnitude)
 		"double":
 			if n >= 63 and n <= 1000000:
-				return "把目前的全部翻倍。目前約 " + _scientific(n * log(2.0) / log(10.0))
+				return I18n.t("把目前的全部翻倍。目前約 %s") % _scientific(n * log(2.0) / log(10.0))
 		"factorial":
-			return "下一個物件可插進每個舊排列的 %d 個位置。" % (n + 3)
+			return I18n.t("下一個物件可插進每個舊排列的 %d 個位置。") % (n + 3)
 		"graphs":
-			return "每個點都能分辨。任兩個不同的點可連一條無向線，空圖也算。已有 %d 個點，下一點帶來 %d 條候選線，每條可獨立選擇。v 個點共有 2^(v(v−1)/2) 種連法。" % [n + 2, n + 2]
+			return I18n.t("每個點都能分辨。任兩個不同的點可連一條無向線，空圖也算。已有 %d 個點，下一點帶來 %d 條候選線，每條可獨立選擇。v 個點共有 2^(v(v−1)/2) 種連法。") % [n + 2, n + 2]
 		"growing_power":
-			return "舊值取 %d 次方。下一個次方本身也加一。" % (n + 2)
+			return I18n.t("舊值取 %d 次方。下一個次方本身也加一。") % (n + 2)
 		"tower":
-			return "舊值變成 2 的指數。塔高 %d → %d。" % [n + 1, n + 2]
+			return I18n.t("舊值變成 2 的指數。塔高 %d → %d。") % [n + 1, n + 2]
 		"quadruple", "quintuple", "sextuple":
-			return "右參數 %d → %d。把 %d 箭頭當成可反覆套用的操作。" % [
+			return I18n.t("右參數 %d → %d。把 %d 箭頭當成可反覆套用的操作。") % [
 				n + 2, n + 3, _arrow_rank(stage) - 1,
 			]
 		"variable_arrows":
-			return "兩端固定是 3，箭頭數 %d → %d。" % [n + 1, n + 2]
+			return I18n.t("兩端固定是 3，箭頭數 %d → %d。") % [n + 1, n + 2]
 		"graham":
 			if n == 63:
-				return "下一項是 G(64)，也就是葛立恆數。"
-			return "把整個舊結果當作下一項的箭頭數。"
+				return I18n.t("下一項是 G(64)，也就是葛立恆數。")
+			return I18n.t("把整個舊結果當作下一項的箭頭數。")
 		"bowers":
 			if n == 0:
-				return "H(m) 是 m 個 3 的 Bowers 陣列。下一下從 H(2) 換成 H(H(3))。"
-			return "把內層陣列 H(%d) 變成 H(%d)。它的值決定外層要放幾個 3。" % [n + 2, n + 3]
+				return I18n.t("H(m) 是 m 個 3 的 Bowers 陣列。下一下從 H(2) 換成 H(H(3))。")
+			return I18n.t("把內層陣列 H(%d) 變成 H(%d)。它的值決定外層要放幾個 3。") % [n + 2, n + 3]
 		"fast_goodstein":
-			return "種子 %d → %d，計算反覆換底再減一，幾步才會歸零。" % [n + 1, n + 2]
+			return I18n.t("種子 %d → %d，計算反覆換底再減一，幾步才會歸零。") % [n + 1, n + 2]
 		"tree":
-			return "顏色 %d → %d。數前樹無法保色且保共同祖先地嵌入後樹的最長序列。" % [n + 1, n + 2]
+			return I18n.t("顏色 %d → %d。數前樹無法保色且保共同祖先地嵌入後樹的最長序列。") % [n + 1, n + 2]
 		"sscg":
-			return "頂點額度加一。數前圖無法拓撲嵌入後圖的最長序列，每個頂點最多三條邊。"
+			return I18n.t("頂點額度加一。數前圖無法拓撲嵌入後圖的最長序列，每個頂點最多三條邊。")
 		"busy_beaver":
 			if n < 107:
-				return "讓四狀態的冠軍機器再走一格。它會在第 107 下停。"
+				return I18n.t("讓四狀態的冠軍機器再走一格。它會在第 107 下停。")
 			if n == 107:
-				return "把額度增為 5 個狀態，揭曉五狀態的已證紀錄。"
+				return I18n.t("把額度增為 5 個狀態，揭曉五狀態的已證紀錄。")
 			if n == 108:
-				return "額度增加到六個狀態。已證 BB(6) 大於 2 ↑↑↑ 5。"
-			return "多允許一個狀態。保留所有停機機器中的最長時間這個定義式。"
+				return I18n.t("額度增加到六個狀態。已證 BB(6) 大於 2 ↑↑↑ 5。")
+			return I18n.t("多允許一個狀態。保留所有停機機器中的最長時間這個定義式。")
 		"beeping_beaver":
-			return "狀態 %d → %d。不必停機，只比最後一次發聲有多晚。" % [n + 1, n + 2]
+			return I18n.t("狀態 %d → %d。不必停機，只比最後一次發聲有多晚。") % [n + 1, n + 2]
 		"oracle_beaver":
-			return "狀態 %d → %d。機器可以查詢一階預言機海狸。" % [n + 1, n + 2]
+			return I18n.t("狀態 %d → %d。機器可以查詢一階預言機海狸。") % [n + 1, n + 2]
 		"rayo":
-			return "用一階集合論的標準語意定義數。最多用 %d → %d 個符號，取大於每個可唯一指定之自然數的最小自然數。" % [n, n + 1]
-	return String(STAGES[stage][3])
+			return I18n.t("用一階集合論的標準語意定義數。最多用 %d → %d 個符號，取大於每個可唯一指定之自然數的最小自然數。") % [n, n + 1]
+	return I18n.t(STAGES[stage][3])
 
 
 # S(k) = sum G(i); T(k) = sum i*G(i) = S(S(k)); U(k) = T(S(k)).

@@ -17,7 +17,7 @@ func _initialize() -> void:
 		passed = passed and run.balance_text() == balance
 		var target := run.target()
 		if Growth.key(stage) == "busy_beaver":
-			passed = passed and run.cost_text().begins_with("≥")
+			passed = passed and run.cost_text().begins_with("10↑")
 			passed = passed and run.balance_detail().contains("躍遷價 = 47,176,870 + 108×(")
 			passed = passed and run.balance_detail().contains("(SSCG(TREE(3) + 7) − SSCG(TREE(3))) + 7×(")
 
@@ -31,7 +31,7 @@ func _initialize() -> void:
 		if Growth.key(stage) == "graphs":
 			passed = passed and run.balance_text() == "1.79799×10^951" and run.cost_text() == run.balance_text()
 		if Growth.key(stage) == "tower":
-			passed = passed and run.balance_text().begins_with("≥10↑↑")
+			passed = passed and run.balance_text().begins_with("10↑↑")
 		if stage + 1 < Growth.count():
 			var quote := run.next_price()
 			var cost := run.next_target()
@@ -97,7 +97,7 @@ func _initialize() -> void:
 	passed = check_stage_jumps() and passed
 	passed = check_decimal_scale() and passed
 	if passed:
-		print("Vanish: %d series, %d taps, handoffs, credit, shortcut, carried balance and stage jumps OK" % [Growth.count(), total])
+		print("Ascend: %d series, %d taps, handoffs, credit, shortcut, carried balance and stage jumps OK" % [Growth.count(), total])
 	else:
 		push_error("Progression regression after %d normal taps" % total)
 	quit(0 if passed else 1)
@@ -187,7 +187,7 @@ func check_readable_balances() -> bool:
 			var compact := run.compact_balance()
 			var compact_fee := run.compact_cost()
 			for amount: String in [balance, compact, run.cost_text(), compact_fee]:
-				if amount.is_empty() or amount == "≥0" or amount.contains("Δ") or amount.contains("Q") or amount.begins_with("B1"):
+				if amount.is_empty() or amount == "0" or amount.contains("Δ") or amount.contains("Q") or amount.begins_with("B1"):
 					push_error("%s at %d: unreadable amount %s" % [key, point, amount])
 					passed = false
 			passed = passed and compact.length() <= 25 and compact_fee.length() <= 25
@@ -253,24 +253,24 @@ func check_last_increments() -> bool:
 				run.step = 1
 				passed = passed and run.last_increment_text() == "8"
 				run.step = 1000000
-				passed = passed and run.last_increment_text() == "≥4"
-				passed = passed and (run.balance_text().begins_with("3.1416") or run.balance_text().begins_with("≥3.1416"))
+				passed = passed and run.last_increment_text() == "4"
+				passed = passed and (run.balance_text().begins_with("3.1416") or run.balance_text().begins_with("3.1416"))
 			"fib":
 				run.step = 10
 				passed = passed and run.last_increment_text() == "55"
 			"conway":
 				run.step = 1
-				passed = passed and run.last_increment_text().begins_with("≥10↑")
+				passed = passed and run.last_increment_text().begins_with("10↑")
 				passed = passed and run.balance_detail().contains("G(78)")
 			"busy_beaver":
 				run.step = 108
-				passed = passed and run.last_increment_text().begins_with("≥10↑")
+				passed = passed and run.last_increment_text().begins_with("10↑")
 				passed = passed and run._numeric_increment(stage, 108, "") == 47176763.0
 			"rayo":
 				run.step = 1000000
-				passed = passed and run.last_increment_text().begins_with("≥")
-				passed = passed and run.last_increment_text().begins_with("≥10↑")
-				passed = passed and run.balance_text().begins_with("≥10↑")
+				passed = passed and run.last_increment_text().begins_with("10↑")
+				passed = passed and run.last_increment_text().begins_with("10↑")
+				passed = passed and run.balance_text().begins_with("10↑")
 			"square", "growing_power", "tower":
 				# Adjacent tower layers: the increment is about the new term, never ≥0.
 				run.step = {"square": 22, "growing_power": 9, "tower": 5}[Growth.key(stage)]
@@ -313,7 +313,7 @@ func check_large_carry() -> bool:
 	run.advance()
 	var carried := run.balance_text()
 	run.grow()
-	passed = passed and carried.begins_with("≥") and run.balance_text() == carried
+	passed = passed and carried.begins_with("10↑") and run.balance_text() == carried
 	passed = passed and run.balance_detail().contains("TREE(1003) − TREE(3)")
 	return passed
 
@@ -383,7 +383,7 @@ func check_decimal_scale() -> bool:
 				for token: String in banned:
 					if text.contains(token) or text.is_empty():
 						passed = _expect(false, "%s at %d leaks '%s' in %s" % [Growth.key(stage), point, token, text])
-			if point > 0 and run.compact_balance().length() > 25 and not run.compact_balance().begins_with("≥"):
+			if point > 0 and run.compact_balance().length() > 25 and not run.compact_balance().begins_with("10↑"):
 				passed = _expect(false, "%s at %d compact too long: %s" % [Growth.key(stage), point, run.compact_balance()])
 	return passed
 
