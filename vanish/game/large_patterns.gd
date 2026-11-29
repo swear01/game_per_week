@@ -400,26 +400,35 @@ class PermGrid:
 static func _graph_choices(p: Diagram, n: int, e: float) -> void:
 	var v := n + 2
 	var area := p.bounds
-	var centre := area.get_center()
 	var ring_min := 0.45 * minf(area.size.x, area.size.y)
 	var radius := lerpf(maxf(ring_min, (v - 1) * 14.0 / TAU), maxf(ring_min, v * 14.0 / TAU), e)
-	var at := PackedVector2Array()
-	for i in range(v):
+	# New points land at the top of the ring; as the ring outgrows the view its top stays where it started.
+	var centre := area.get_center() + Vector2(0.0, radius - ring_min)
+	var at := func(i: int) -> Vector2:
 		var turn := lerpf(float(i) / maxf(v - 1, 1), float(i) / v, e)
-		at.append(centre + Vector2.from_angle(TAU * turn - PI * 0.5) * radius)
+		return centre + Vector2.from_angle(TAU * turn - PI * 0.5) * radius
+	# ponytail: only the points nearest the top are placed; the rest of a huge ring is off screen.
+	var near := mini(v, 400)
+	var shown: Array[int] = []
+	for i in range(near):
+		shown.append(v - near + i)
+	for i in range(mini(near, v - near)):
+		shown.append(i)
 	var first := maxi(0, v - 44) # only the newest points keep their edges drawn
 	for j in range(first, v):
 		var age := float(v - 1 - j) - 1.0 + e
+		var aj: Vector2 = at.call(j)
 		for i in range(first, j):
 			var present := _edge_on(i, j)
 			var ink := _age_ink(age) if present else SHADE
 			if j == v - 1:
 				ink.a = e
-			_seg(p, at[i], at[j], ink, 1.2 if present else 0.8)
-	for j in range(v):
-		if area.has_point(at[j]):
+			_seg(p, at.call(i), aj, ink, 1.2 if present else 0.8)
+	for j in shown:
+		var pos: Vector2 = at.call(j)
+		if area.has_point(pos):
 			var dot := GOLD if j == v - 1 else _age_ink(float(v - 1 - j) - 1.0 + e)
-			p.canvas.draw_circle(at[j], 3.4 if j == v - 1 else 2.4, dot, true, -1.0, true)
+			p.canvas.draw_circle(pos, 3.4 if j == v - 1 else 2.4, dot, true, -1.0, true)
 
 
 static func _edge_on(i: int, j: int) -> bool:
