@@ -429,7 +429,8 @@ func _settle_leap(position: int, reached: int, required: int, parameter: String)
 	var price_scale := _total(_gain(position, required, parameter), required, false)
 	var contribution := "0"
 	if position == 0:
-		_carry = Scale.num(_carry.x + _numeric_gain(position, reached, parameter) - POLYGON_FEE)
+		# the fee swallows the gate's gain; only taps beyond the gate carry on
+		_carry = Scale.num(_numeric_gain(position, reached, parameter) - _numeric_gain(position, required, parameter))
 		contribution = "%s − %s" % [_exact_value(position, reached, parameter), POLYGON_FEE]
 	elif reached != required:
 		var after := _exact_value(position, reached, parameter)
