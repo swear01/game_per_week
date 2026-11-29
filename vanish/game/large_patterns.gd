@@ -9,7 +9,6 @@ const GRAY := Color("#8a8678")
 const EDGE := Color("#625744")
 const SHADE := Color("#383125")
 const GRID := Vector2(72, 25)
-const BB4 := ["1RB", "1LB", "1LA", "0LC", "1RZ", "1LD", "1RD", "0RA"]
 
 
 class Diagram:
@@ -86,8 +85,7 @@ static func draw(canvas: Control, key: String, step: int, phase: float, area: Re
 		"triple", "quadruple", "quintuple", "sextuple", "variable_arrows":
 			Late.draw(p, key, n, ease)
 		"graham", "conway", "bowers", "fast_goodstein", "tree", "sscg", "busy_beaver", "beeping_beaver", "oracle_beaver", "rayo":
-			var machine := _busy_tape(n) if key == "busy_beaver" and n <= 107 else {}
-			LateSequences.draw(p, key, n, ease, machine)
+			LateSequences.draw(p, key, n, ease, {})
 		_:
 			return
 
@@ -428,27 +426,3 @@ static func _edge_on(i: int, j: int) -> bool:
 	var h := ((i + 1) * 73856093) ^ ((j + 1) * 19349663)
 	h = (h ^ (h >> 13)) * 1274126177
 	return (h >> 16) & 1 == 1
-
-
-static func _busy_tape(steps: int) -> Dictionary:
-	# Only the proven 107-step trace is simulated.
-	var tape := {}
-	var head := 0
-	var state := 0
-	var prior_head := 0
-	var prior_state := 0
-	var prior_value := 0
-	for i in range(mini(steps, 107)):
-		prior_head = head
-		prior_state = state
-		prior_value = int(tape.get(head, 0))
-		var instruction: String = BB4[state * 2 + prior_value]
-		tape[head] = int(instruction[0])
-		head += 1 if instruction[1] == "R" else -1
-		state = "ABCD".find(instruction[2])
-		if state < 0:
-			break
-	return {
-		"tape": tape, "head": head, "state": state,
-		"prior_head": prior_head, "prior_state": prior_state, "prior_value": prior_value,
-	}
