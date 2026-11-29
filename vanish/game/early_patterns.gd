@@ -27,7 +27,7 @@ static func draw(c: CanvasItem, key: String, now: int, before: int, e: float, a:
 		"sandpile": sandpile(c, now, before, e, a)
 		"square_partitions": squares(c, Growth.square_partition_size(now), a)
 		"partitions": ferrers(c, now, before, e, a)
-		"plane_partitions": plane(c, now + 3, a)
+		"plane_partitions": plane(c, mini(now, INT_MAX - 3) + 3, a)
 		_: return
 
 static func _box(c: CanvasItem, x: float, y: float, w: float, h: float, color: Color) -> void:
@@ -240,11 +240,11 @@ static func log_add(c: CanvasItem, now: int, a: Rect2) -> void:
 		var jump := step == now or len != Growth._bit_length(step - 1)
 		_box(c, a.get_center().x - count * bw / 2.0 + i * bw, y - 5.0 - h, bw - 1.0, h, INK if jump else DIM)
 
-# Keep the same bottom anchor until the newest row is about to leave the
-# viewport. After that, only the view moves. Use offsets from the newest row
-# so even the int64 end of Rule 90 retains exact grid coordinates.
+# Keep the seed anchored until the tracked row enters the upper quarter.
+# Subtract row indices before converting to screen coordinates.
 static func _grid_front(a: Rect2, row: int, previous_row: int, motion: float) -> float:
-	var capacity := maxi(0, floori(a.size.y / GRID_PITCH) - 1)
+	# Leave room above the leading row once the camera starts following.
+	var capacity := maxi(0, floori(0.75 * a.size.y / GRID_PITCH) - 1)
 	var scroll := maxi(0, row - capacity)
 	var previous_scroll := maxi(0, previous_row - capacity)
 	var visible_index := float(row - scroll) + float(scroll - previous_scroll) * (1.0 - motion)
@@ -255,16 +255,8 @@ static func _grid_square(c: CanvasItem, a: Rect2, x: float, y: float, ink: Color
 	if block.has_area():
 		c.draw_rect(block, ink)
 
-static func _triangle_tip(offset: int, row: int) -> float:
-	return (float(offset) - float(row - 1) * 0.5) * GRID_PITCH * (-1.0 if row % 2 == 0 else 1.0)
-
-static func _triangle_pan(a: Rect2, offset: int, row: int) -> float:
-	var tip := _triangle_tip(offset, row)
-	var margin := maxf(0.0, a.size.x * 0.5 - GRID_PITCH * 1.5)
-	return tip - clampf(tip, -margin, margin)
-
-# One square per press. Adjacent rows meet on the same side, so a very wide
-# row can be followed across the viewport without jumping to its far end.
+# Fill each new row from its middle outwards. Earlier rows share the seed's
+# horizontal axis even when the newest cell is beyond the screen.
 static func triangular(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> void:
 	if now == 0:
 		return
@@ -274,10 +266,9 @@ static func triangular(c: CanvasItem, now: int, before: int, e: float, a: Rect2)
 	var placed := latest_row if remaining == 0 else remaining
 	var active := before < now
 	var previous_row := latest_row - 1 if placed == 1 and latest_row > 1 else latest_row
-	var previous_tip := previous_row - 1 if previous_row != latest_row else maxi(0, placed - 2)
 	var camera_e := smoothstep(0.35, 1.0, e) if active else 1.0
 	var front := _grid_front(a, latest_row - 1, previous_row - 1, camera_e)
-	var pan := lerpf(_triangle_pan(a, previous_tip, previous_row), _triangle_pan(a, placed - 1, latest_row), camera_e)
+	var center := a.get_center().x
 	var reach := mini(latest_row - 1, floori((a.end.y - front) / GRID_PITCH))
 	var burst := active and remaining == 0
 	var release := smoothstep(0.22, 0.44, e) * (1.0 - smoothstep(0.72, 1.0, e)) if burst else 0.0
@@ -291,11 +282,12 @@ static func triangular(c: CanvasItem, now: int, before: int, e: float, a: Rect2)
 		# rows from the finishing row toward the original point.
 		var pulse := 1.0 - smoothstep(0.0, 0.32, absf(float(offset) / extent - wave))
 		var impulse := release * maxf(0.30, pulse)
-		var left := a.get_center().x - pan - float(row - 1) * GRID_PITCH * 0.5
+		var left := center - float(row - 1) * GRID_PITCH * 0.5
 		var first := maxi(0, floori((a.position.x - left) / GRID_PITCH))
 		var last := mini(row - 1, ceili((a.end.x - left) / GRID_PITCH))
 		for col in range(first, last + 1):
-			var ordinal := col if row % 2 == 1 else row - 1 - col
+			var delta := col - ((row - 1) >> 1)
+			var ordinal := 2 * absi(delta) - int(delta > 0)
 			if ordinal >= length:
 				continue
 			var x := left + col * GRID_PITCH
@@ -304,7 +296,6 @@ static func triangular(c: CanvasItem, now: int, before: int, e: float, a: Rect2)
 				ink.a = smoothstep(0.0, 0.5, e)
 			_grid_square(c, a, x, y, ink)
 	if release > 0.05:
-		var center := a.get_center().x - pan
 		var y := front + GRID_CELL * 0.5
 		var half_row := float(latest_row - 1) * GRID_PITCH * 0.5
 		var middle_cell := center - (GRID_PITCH * 0.5 if latest_row % 2 == 0 else 0.0)
@@ -323,28 +314,42 @@ static func _triangle_spark(c: CanvasItem, a: Rect2, source: Vector2, direction:
 	if a.has_point(source) and inset.has_point(tip) and inset.has_point(tail):
 		c.draw_line(tip, tail, Color(WHITE, release * 0.87), 1.8, true)
 
-# Rule 90 from one lit cell. Cell j of row r sits at column 2j−r and
-# lights exactly when j is a bit-subset of r. Once the two endpoints
-# would both leave the viewport, follow the actual left edge.
+# Row r = h + s, where h is its highest set bit. Its lit indices are the
+# bit-subsets of r. The two nearest the symmetry axis are s and h, at
+# columns ±(h-s). If both miss the central band, h-1 is the last row that
+# reached it. This skips an arbitrarily deep empty region without scanning.
+static func _rule90_focus(row: int, half_band: int) -> int:
+	if row == 0:
+		return 0
+	var h := 1 << (Growth._bit_length(row) - 1)
+	return row if h - (row - h) <= half_band else h - 1
+
 static func rule90(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> void:
+	var half_view := ceili(a.size.x * 0.5 / GRID_PITCH)
+	var half_band := maxi(1, half_view >> 1)
+	var focus := _rule90_focus(now, half_band)
+	var prior := _rule90_focus(before, half_band)
+	# Across a sparse gap, jump directly to real geometry instead of
+	# interpolating the camera through thousands of empty generations.
+	if focus - prior > 1:
+		prior = focus
 	var active := before < now
-	var camera_e := smoothstep(0.35, 1.0, e) if active else 1.0
-	var front := _grid_front(a, now, before, camera_e)
-	var edge_limit := maxi(0, floori(a.size.x * 0.5 / GRID_PITCH) - 2)
-	var live_left := a.get_center().x - (float(mini(now, edge_limit)) + ((1.0 - camera_e) if active and now > edge_limit else 0.0)) * GRID_PITCH
-	var reach := mini(now, floori((a.end.y - front) / GRID_PITCH))
-	for offset in range(reach, -1, -1):
-		var row := now - offset
+	var front := _grid_front(a, focus, prior, smoothstep(0.35, 1.0, e) if active else 1.0)
+	var above := mini(now - focus, maxi(0, ceili((front + GRID_CELL - a.position.y) / GRID_PITCH)))
+	var below := mini(focus, maxi(0, floori((a.end.y - front) / GRID_PITCH)))
+	var mid := a.get_center().x
+	for offset in range(-above, below + 1):
+		var row := focus - offset
 		var y := front + offset * GRID_PITCH
-		var left := live_left + offset * GRID_PITCH
-		var first := maxi(0, floori((a.position.x - left) / (2.0 * GRID_PITCH)))
-		var last := mini(row, ceili((a.end.x - left) / (2.0 * GRID_PITCH)))
 		var ink := INK
-		if offset == 0 and active:
+		if row == now and active:
 			ink.a = smoothstep(0.0, 0.65, e)
-		for j in range(first, last + 1):
-			if (row & j) == j:
-				_grid_square(c, a, left + 2.0 * GRID_PITCH * j, y, ink)
+		# Compute j = (row + column)/2 without overflowing at INT64_MAX.
+		var first := -half_view + ((row ^ half_view) & 1)
+		for column in range(first, half_view + 1, 2):
+			var j := (row >> 1) + ((column + (row & 1)) >> 1)
+			if j >= 0 and j <= row and (row & j) == j:
+				_grid_square(c, a, mid + column * GRID_PITCH, y, ink)
 
 # The step grid: primes are the full bright cells (each adds its own number), other steps are small notes.
 static func primes(c: CanvasItem, now: int, a: Rect2) -> void:
@@ -515,46 +520,28 @@ static func plane(c: CanvasItem, s: int, a: Rect2) -> void:
 	while _tetra(d + 1) >= 0 and _tetra(d + 1) <= s:
 		d += 1
 	var rem := s - _tetra(d)
-	var newest_i := d - 1
-	var newest_j := 0
-	if rem > 0:
-		var low := 0
-		var high := d
-		while low < high:
-			var mid := (low + high + 1) / 2
-			if _diagonal_start(d, mid) < rem:
-				low = mid
-			else:
-				high = mid - 1
-		newest_i = low
-		newest_j = rem - 1 - _diagonal_start(d, low)
 
-	var whole := d <= 20 and a.size.x >= 5 * (d + 1) and a.size.y >= 5 * (d + 1)
-	var span := d if whole else 8
-	var i0 := 0 if whole else maxi(0, newest_i - 4)
-	var j0 := 0 if whole else maxi(0, newest_j - 4)
-	var i1 := d if whole else mini(d, i0 + span)
-	var j1 := d if whole else mini(d, j0 + span)
-	var u := minf(14.0, minf(a.size.x, a.size.y) / (2.0 * span + 6.0))
+	# Keep the origin and last full-view scale when the lower layers fall out of view.
+	var short_side := minf(a.size.x, a.size.y)
+	var capacity := clampi(floori(short_side / 5.0) - 1, 1, 20)
+	var span := mini(d, capacity)
+	var u := minf(14.0, short_side / (2.0 * span + 6.0))
 	var v := u * 0.7
-	var origin := Vector2(a.get_center().x, a.get_center().y)
-	# The visible columns start at a real horizontal cut through the partition.
-	var new_height := d - newest_i - newest_j + int(rem > 0)
-	var cut := 0 if whole else maxi(0, new_height - 4)
-	for sum in range(i0 + j0, mini(d, i1 + j1) + 1):
-		for i in range(maxi(i0, sum - j1), mini(i1, sum - j0) + 1):
+	var origin := a.get_center()
+	# Above the horizontal cut at d - span, the column height is span - i - j.
+	for sum in range(span + 1):
+		for i in range(sum + 1):
 			var j := sum - i
-			var fresh := _diagonal_start(d, i) + j < rem
-			var newest := i == newest_i and j == newest_j
-			var z := float(d - sum + int(fresh) - cut)
-			if z <= 0.001:
+			var ordinal := _diagonal_start(d, i) + j
+			var fresh := ordinal < rem
+			var newest := ordinal == rem - 1 if rem > 0 else i == d - 1 and j == 0
+			var z := float(span - sum + int(fresh))
+			if z <= 0.0:
 				continue
-			var local_i := i - i0
-			var local_j := j - j0
-			var top := _iso(origin, u, v, local_i, local_j, z)
-			var right := _iso(origin, u, v, local_i + 1, local_j, z)
-			var front := _iso(origin, u, v, local_i + 1, local_j + 1, z)
-			var left := _iso(origin, u, v, local_i, local_j + 1, z)
+			var top := _iso(origin, u, v, i, j, z)
+			var right := _iso(origin, u, v, i + 1, j, z)
+			var front := _iso(origin, u, v, i + 1, j + 1, z)
+			var left := _iso(origin, u, v, i, j + 1, z)
 			var drop := Vector2(0, z * v)
 			c.draw_colored_polygon(PackedVector2Array([left, front, front + drop, left + drop]), OUTLINE)
 			c.draw_colored_polygon(PackedVector2Array([right, front, front + drop, right + drop]), FILL)
