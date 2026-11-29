@@ -70,10 +70,12 @@ func _run() -> void:
 			await _check_fixed_grid(series, goal, 1, 10, 3)
 			await _check_grid_tap(series, goal, 14, false)
 			await _check_grid_tap(series, goal, 15, true)
+			await _check_triangle_camera(series, goal)
 		if id == "rule90":
 			await _check_fixed_grid(series, goal, 0, 8, 8)
 			await _check_grid_tap(series, goal, 9, false)
 			await _check_grid_tap(series, goal, 18, false)
+			await _check_rule90_camera(series, goal)
 		if series + 1 < Growth.count():
 			await _check_leap(series, id)
 	if sampled == 0:
@@ -117,11 +119,11 @@ func _check_tap(series: int, id: String, n: int, goal: int) -> void:
 			_fail(badge, "the four native frames exceeded the one-second overrun budget")
 		if n == 1000 and drawn.position.y >= int(tower.position.y):
 			_fail(badge, "an overrun grid must reach above the original Tower bounds")
-		if n == 1000 and drawn.position.x >= int(tower.position.x) and drawn.end.x <= int(tower.position.x + tower.size.x):
-			_fail(badge, "an overrun grid must use the available horizontal room outside Tower")
 	if not bounds.encloses(drawn):
 		_fail(badge, "paint overflows its allowed bounds: %s" % drawn)
-	if initial.get_used_rect().size.x < 2 or initial.get_used_rect().size.y < 2 or final.get_used_rect().size.x < 2 or final.get_used_rect().size.y < 2:
+	var before_ink := settled.get_used_rect() if expanding_grid else initial.get_used_rect()
+	var after_ink := finished.get_used_rect() if expanding_grid else final.get_used_rect()
+	if before_ink.size.x < 2 or before_ink.size.y < 2 or after_ink.size.x < 2 or after_ink.size.y < 2:
 		_fail(badge, "settled motif is empty")
 	# A true mathematical plateau or subpixel increment can share a settled frame.
 	var steady := finished.get_data() == idle.get_data() if expanding_grid else final.get_data() == idle.get_region(region).get_data()
@@ -176,6 +178,92 @@ func _check_grid_tap(series: int, goal: int, step: int, burst: bool) -> void:
 			paints_outside = true
 	if (changes_prior_cells or paints_outside) != burst:
 		_fail(badge, "only a triangular row completion can animate beyond its newly added cell")
+
+func _check_triangle_camera(series: int, goal: int) -> void:
+	for fixture: Array in [[1, 1, 1], [2, 2, 1], [3, 2, 2], [3120, 79, 39], [3160, 79, 79], [3200, 80, 40], [3240, 80, 80]]:
+		var step: int = fixture[0]
+		var row: int = fixture[1]
+		var placed: int = fixture[2]
+		var image := await _grid_frame(series, goal, step)
+		var center := roundi(tower.get_rect().get_center().x)
+		var y := image.get_used_rect().position.y + 4
+		for x in range(-240, 241, 6):
+			var column := (x + (row - 1) * 6) / 12.0
+			var cell := int(column)
+			var center_cell := (row - 1) >> 1
+			var symmetric := absi(cell - center_cell) <= ((placed - 1) >> 1)
+			var next_right := placed % 2 == 0 and cell == center_cell + (placed >> 1)
+			var expected := column == float(cell) and cell >= 0 and cell < row and (symmetric or next_right)
+			if _painted(image, center + x, y) != expected:
+				_fail("triangular %d" % step, "row %d is not centered or its half grows from the wrong side at x=%d" % [row, x])
+				break
+		if step == 3160 or step == 3240:
+			_check_camera_headroom(image, "triangular %d" % step)
+	# The next square in this very wide row remains outside the viewport.
+	# Its addition must not slide any visible column, even during the click.
+	var prior := await _grid_frame(series, goal, 3151)
+	tower.show_progress(series, 3152, goal)
+	tower.paint_time = float(tower.call("_tap_ms")) * 0.52
+	var during := await _frame()
+	tower.paint_time = -1.0
+	_settle_tap()
+	var after := await _frame()
+	if prior.get_data() != during.get_data() or prior.get_data() != after.get_data():
+		_fail("triangular 3151→3152", "an offscreen square must leave all visible columns fixed through the animation")
+
+func _check_rule90_camera(series: int, goal: int) -> void:
+	var original_position := tower.position
+	var original_size := tower.size
+	for width in [516.0, 608.0]:
+		tower.position.x = 80.0 if width > 516.0 else original_position.x
+		tower.size.x = width
+		var center := roundi(tower.get_rect().get_center().x)
+		var power := 1 << 62
+		var limit := 0x7fffffffffffffff
+		# The successor rows here have no cells anywhere near the center.
+		# Pair each step with the known generation at the top of the drawing.
+		for fixture: Array in [
+			[0, 0], [1, 1], [2, 2], [63, 63], [64, 63], [65, 63],
+			[1023, 1023], [1024, 1023], [1025, 1023], [1000000, 524287],
+			[power - 1, power - 1], [power, power - 1], [power + 1, power - 1],
+			[limit - 2, limit - 2], [limit - 1, limit - 1], [limit, limit],
+		]:
+			var step: int = fixture[0]
+			var newest_visible: int = fixture[1]
+			var image := await _grid_frame(series, goal, step)
+			var top := image.get_used_rect().position.y
+			var reach := mini(4, newest_visible)
+			for offset in range(reach + 1):
+				var row := newest_visible - offset
+				for column in range(-20, 21):
+					var expected := _rule90_lit(row, column)
+					if _painted(image, center + column * 12, top + offset * 12 + 4) != expected:
+						_fail("rule90 %d at %d px" % [step, int(width)], "visible row %d differs from centered Pascal parity at x=%d" % [row, column])
+						break
+			if step >= 63:
+				_check_camera_headroom(image, "rule90 %d at %d px" % [step, int(width)])
+	tower.position = original_position
+	tower.size = original_size
+
+func _rule90_lit(row: int, column: int) -> bool:
+	if row < 0 or ((row ^ column) & 1) != 0:
+		return false
+	var j := (row >> 1) + ((column + (row & 1)) >> 1)
+	return j >= 0 and j <= row and (row & j) == j
+
+func _check_camera_headroom(image: Image, badge: String) -> void:
+	var top := image.get_used_rect().position.y
+	var viewport_top := tower.position.y - tower.stack_headroom
+	if top <= viewport_top + 12.0:
+		_fail(badge, "a tall grid jams its latest visible row against the top")
+
+func _grid_frame(series: int, goal: int, step: int) -> Image:
+	tower.show_progress(series, step, goal)
+	_settle_tap()
+	return await _frame()
+
+func _painted(image: Image, x: int, y: int) -> bool:
+	return image.get_pixel(x, y).a > 0.5
 
 func _check_stack_baseline(series: int, id: String, goal: int) -> void:
 	tower.show_progress(series, 20, goal)
