@@ -251,42 +251,78 @@ static func _double_node(p: Diagram, r: Rect2, k: int, d: int, r1: int, r2: int,
 	_double_node(p, Rect2(r.position + step, half), k - 1, d + 1, a, b, shift, alpha)
 
 
-# π digits: every digit is a unit step in direction digit * 36 degrees. The walk
-# keeps all earlier digits, and the camera pulls back as it wanders.
+# π digits: a decimal microscope. Every tap zooms 10x into the cell holding π: that
+# cell widens to fill the next ruler, so each ruler is one more digit of precision.
+# The newest digits are read out below, newest in gold, older ones fading.
+const PI_ROWS := 5
+const PI_READOUT := 60
+
 static func _pi(p: Diagram, n: int, e: float) -> void:
 	var digits := Growth.PI_DIGITS
 	var known := digits.length()
-	var steps := mini(n, 4000)
-	var pts := PackedVector2Array([Vector2.ZERO])
-	var at := Vector2.ZERO
-	for i in range(1, steps + 1):
-		at += Vector2.from_angle(int(digits[i % known]) * TAU / 10.0)
-		pts.append(at)
-	var animating := steps > 0 and n <= 4000
-	if animating:
-		pts[steps] = pts[steps - 1].lerp(pts[steps], e)
-	var lo := pts[0]
-	var hi := pts[0]
-	for pt in pts:
-		lo = lo.min(pt)
-		hi = hi.max(pt)
+	var cv := p.canvas
 	var area := p.bounds
-	var span := (hi - lo).max(Vector2.ONE * 0.001)
-	var step_px := minf(clampf(minf(area.size.x, area.size.y) / 4.0, 10.0, 40.0), minf(0.9 * area.size.x / span.x, 0.9 * area.size.y / span.y))
-	var mid := (lo + hi) * 0.5
-	var screen := PackedVector2Array()
-	var inks := PackedColorArray()
-	for j in range(pts.size()):
-		screen.append(area.get_center() + (pts[j] - mid) * step_px)
-		inks.append(_age_ink(float(steps - j) - 1.0 + e))
-	if screen.size() > 1:
-		p.canvas.draw_polyline_colors(screen, inks, 1.6, true)
-		p.canvas.draw_line(screen[screen.size() - 2], screen[screen.size() - 1], GOLD, 3.0, true)
-	p.canvas.draw_circle(screen[0], 2.0, EDGE, true, -1.0, true)
-	var head := screen[screen.size() - 1]
-	if e < 1.0 and animating:
-		p.canvas.draw_arc(head, 4.0 + 14.0 * e, 0.0, TAU, 24, Color(GOLD, 1.0 - e), 1.5, true)
-	p.canvas.draw_circle(head, 3.6, GOLD, true, -1.0, true)
+	var font := ThemeDB.fallback_font
+	var fs := 14
+	var adv := maxf(font.get_string_size("0", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x, 1.0)
+	var line_h := float(fs) + 4.0
+	var w := area.size.x - 12.0
+	var per_row := maxi(int(w / adv), 4)
+	var shown := mini(n, PI_READOUT)
+	var text_rows := ceili(float(shown + 2) / per_row)
+	var text_h := text_rows * line_h + 4.0
+	# Rulers: the last PI_ROWS levels, newest at the bottom.
+	var rows := mini(n, PI_ROWS)
+	var ruler_h := maxf(area.size.y - text_h - 8.0, 20.0)
+	var pitch := ruler_h / PI_ROWS
+	var bar := clampf(pitch * 0.4, 6.0, 24.0)
+	var x0 := area.position.x + 6.0
+	var first := maxi(n - PI_ROWS - 1, 0)
+	for k in range(first, n):
+		var slot := float(k)
+		if n > PI_ROWS:
+			slot = float(k - (n - PI_ROWS)) + (1.0 - e)
+		var y := area.position.y + 6.0 + (slot + 0.5) * pitch - bar * 0.5
+		var age := float(n - 1 - k) + (e if k < n - 1 else 0.0)
+		var alpha := 1.0
+		if k == n - 1:
+			alpha = e
+		elif slot < 0.0:
+			alpha = 1.0 - e if n > PI_ROWS else 0.0
+		var ink := _age_ink(age)
+		ink.a = alpha
+		var hit := int(digits[(k + 1) % known])
+		var cw := w / 10.0
+		# wedge from the cell above into this full-width ruler
+		if k > first:
+			var up := int(digits[k % known])
+			var top_y := y - pitch + bar
+			var l := lerpf(x0 + up * cw, x0, e if k == n - 1 else 1.0)
+			var r := lerpf(x0 + (up + 1) * cw, x0 + w, e if k == n - 1 else 1.0)
+			var fading := 1.0 - e if (k - 1 == first and n > PI_ROWS) else 1.0
+			var wedge := Color(GRAY, 0.35 * minf(alpha, fading))
+			cv.draw_line(Vector2(x0 + up * cw, top_y), Vector2(l, y), wedge, 1.0, true)
+			cv.draw_line(Vector2(x0 + (up + 1) * cw, top_y), Vector2(r, y), wedge, 1.0, true)
+		cv.draw_rect(Rect2(x0 + hit * cw, y, cw, bar), Color(GOLD if k == n - 1 else ink, 0.55 * alpha))
+		for c in range(11):
+			cv.draw_line(Vector2(x0 + c * cw, y), Vector2(x0 + c * cw, y + bar), Color(ink, 0.8 * alpha), 1.0)
+		cv.draw_line(Vector2(x0, y + bar), Vector2(x0 + w, y + bar), Color(ink, 0.8 * alpha), 1.0)
+		if cw >= 14.0 and k == n - 1:
+			for c in range(10):
+				var lab := font.get_string_size(str(c), HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+				cv.draw_string(font, Vector2(x0 + (c + 0.5) * cw - lab * 0.5, y + bar * 0.5 + 4.0), str(c), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(WHITE if c == hit else GRAY, alpha))
+	# Readout: "3." then the last digits, wrapped; older digits fade.
+	var text := "3." if n <= PI_READOUT else "…"
+	var chars := PackedStringArray()
+	for ch in text:
+		chars.append(ch)
+	for i in range(n - shown + 1, n + 1):
+		chars.append(digits[i % known])
+	var ty := area.end.y - text_h + line_h - 4.0
+	for i in range(chars.size()):
+		var last := i == chars.size() - 1
+		var ink2 := Color(GOLD, e) if last else _age_ink(maxf(float(chars.size() - 1 - i), 1.0))
+		cv.draw_string(font, Vector2(x0 + (i % per_row) * adv, ty + (i / per_row) * line_h), chars[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink2)
 
 
 # Factorial: a nested fan. The newest object can go in any of its slots, so the top
