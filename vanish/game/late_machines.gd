@@ -30,7 +30,7 @@ static func draw(p, key: String, n: int, phase: float, _machine: Dictionary) -> 
 		"sscg": _sscg(p, m, e)
 		"busy_beaver": _busy(p, m, e)
 		"beeping_beaver": _beeping(p, m, e)
-		"oracle_beaver": _nest(p, 37, m, m, Vector2(CX, CY), 1.0, e)
+		"oracle_beaver": _oracle(p, m, e)
 		"rayo": _rayo(p, m, e)
 
 
@@ -123,10 +123,6 @@ static func _sscg(p, n: int, e: float) -> void:
 		p.dot(c.x + (pos[k] as Vector2).x * s, c.y + (pos[k] as Vector2).y * s, _age(a, GRAY), 1.25 * maxf(s, 0.35) * pop)
 
 
-# ---------- 35 busy beaver: the real BB-4 space-time trace, then zoom out ----------
-
-const BB_CW := 0.64
-
 
 static func _bb_hist() -> Dictionary:
 	if _cache.has("bb"):
@@ -171,86 +167,199 @@ static func _bb_hist() -> Dictionary:
 	return out
 
 
-# Columns 0..n of the trace, centred on the axis; c/sc place and scale the whole picture.
-static func _bb_base(p, n: int, e: float, c: Vector2, sc: float, age_off: float) -> void:
+
+# ---------- 35 busy beaver: BB-4 step by step, then the BB-5 champion's run zooms out ----------
+# n <= 107: the real BB-4 trace as a space-time diagram (tape across, time down), one step per tap.
+# 108..127: BB-5's 47-million-step run, each tap doubles the time span (precomputed density grids).
+# Beyond: the whole picture becomes one third of a larger whole (three copies, camera pulls back).
+
+const DATA = preload("res://late_machines_data.gd")
+const BB_TOP := 0.6
+const BB_RH := 0.9
+const BB_CWD := 1.62
+const BB_SLOTS := [Vector2(36.0, 0.6), Vector2(18.0, 12.6), Vector2(54.0, 12.6)]
+
+
+static func _busy(p, n: int, e: float) -> void:
+	if n <= 107:
+		var t0: float = maxf(0.0, float(n - 1) + e - 18.0) if n > 0 else 0.0
+		_bb_rows(p, n, e, 1.2, 3.2, t0, 2.0, 1.0)
+	elif n == 108:
+		var ch: float = exp(lerpf(log(1.2), log(0.225), e))
+		_bb_rows(p, 107, 1.0, ch, lerpf(3.2, 1.62, e), lerpf(89.0, 0.0, e), lerpf(2.0, BB_TOP, e), 1.0 - e)
+		_bb_grid(p, 0, BB_CWD, 0.0, BB_RH, 36.0, BB_TOP, e, 1.0, 1)
+	elif n <= 127:
+		var k: int = n - 108
+		var m: Array = DATA.META
+		var a0: float = BB_CWD / float(m[2 * (k - 1) + 1])
+		var a1: float = BB_CWD / float(m[2 * k + 1])
+		_bb_grid(p, k - 1, lerpf(a0, a1, e), lerpf(float(m[2 * (k - 1)]), float(m[2 * k]), e), BB_RH * pow(2.0, -e), 36.0, BB_TOP, 1.0 - e, 1.0 - e, 1)
+		_bb_grid(p, k, a1, float(m[2 * k]), BB_RH, 36.0, BB_TOP, e, 1.0, 1)
+	else:
+		_bb_gasket(p, n - 127, e)
+
+
+# BB-4 rows 0..n; ch/cw cell size, t0 the time at the top row, y0 its y, al overall alpha.
+static func _bb_rows(p, n: int, e: float, ch: float, cw: float, t0: float, y0: float, al: float) -> void:
+	if al <= 0.0:
+		return
 	var hist: Dictionary = _bb_hist()
 	var vals: Array = hist["vals"]
 	var heads: Array = hist["heads"]
 	var vlo: Array = hist["vlo"]
 	var vhi: Array = hist["vhi"]
 	var lo: int = hist["lo"]
-	var rows: int = hist["rows"]
-	var cw: float = BB_CW * sc
-	var ch: float = minf(2.2, 21.0 / float(rows)) * sc
-	var cam: float = lerpf(float(maxi(n - 1, 0)) * 0.5, float(n) * 0.5, e) if n > 0 else 0.0
+	var mid: float = float(hist["rows"] - 1) * 0.5
 	var gx: float = cw * 0.06
 	var gy: float = ch * 0.1
-	for col in range(n + 1):
-		var x: float = c.x + (float(col) - cam) * cw
-		if absf(x - c.x) > 38.0 * sc:
+	for t in range(maxi(0, int(floor(t0)) - 1), n + 1):
+		var y: float = y0 + (float(t) - t0) * ch
+		if y > 25.0 or y < -ch:
 			continue
-		var fresh: bool = col == n and n > 0
-		var ca: float = maxf(float(n - col) - 1.0 + e, 0.0)
-		var ink: Color = _age(minf(ca * 0.45, 3.0) + age_off, GRAY)
-		var al: float = e if fresh else 1.0
-		var y0: float = c.y - float(rows) * 0.5 * ch
-		var colv: PackedByteArray = vals[col]
-		for r in range(vlo[col], vhi[col] + 1):
-			var one: bool = colv[r] != 0
-			p.box(x - cw * 0.5 + gx, y0 + float(r) * ch + gy, cw - 2.0 * gx, ch - 2.0 * gy, Color(ink if one else SHADE, al))
-		var hr: float = float(heads[col] - lo)
+		var fresh: bool = t == n and n > 0
+		var a: float = maxf(float(n - t) - (1.0 - e), 0.0)
+		var ink: Color = _age(minf(a * 0.12, 3.0), GRAY)
+		var f: float = al * (e if fresh else 1.0)
+		var colv: PackedByteArray = vals[t]
+		for r in range(vlo[t], vhi[t] + 1):
+			var x: float = CX + (float(r) - mid) * cw
+			p.box(x - cw * 0.5 + gx, y + gy, cw - 2.0 * gx, ch - 2.0 * gy, Color(ink if colv[r] != 0 else SHADE, f))
+		var hr: float = float(heads[t] - lo)
 		if fresh:
-			hr = lerpf(float(heads[col - 1] - lo), hr, e)
-		var hink: Color = GOLD.lerp(WHITE, clampf(ca * 0.3 + age_off * 0.3, 0.0, 1.0))
-		p.box(x - cw * 0.5, y0 + (hr + 0.5) * ch - ch * 0.18, cw, ch * 0.36, Color(hink, 0.9))
+			hr = lerpf(float(heads[t - 1] - lo), hr, e)
+		p.box(CX + (hr - mid) * cw - cw * 0.5, y + ch * 0.5 - ch * 0.18, cw, ch * 0.36, Color(GOLD.lerp(WHITE, clampf(a * 0.15, 0.0, 1.0)), 0.9 * f))
 
 
-static func _busy(p, n: int, e: float) -> void:
-	if n <= 107:
-		_bb_base(p, n, e, Vector2(CX, CY), 1.0, 0.0)
-	else:
-		_nest(p, 35, n - 107, n - 107, Vector2(CX, CY), 1.0, e)
-
-
-# ---------- nested pull-back (busy beaver past the proof, oracle beaver) ----------
-# Each level is a field of cells around a hole; the whole previous level shrinks into the hole.
-
-static func _nest_cfg(kind: int) -> Array:
-	# gx, gy, hx, hy, frame height, lit probability, hole ratio
-	if kind == 35:
-		return [24, 8, 6, 2, 22.0, 0.5, 0.25]
-	return [9, 3, 3, 1, 21.0, 0.8, 1.0 / 3.0]
-
-
-static func _nest(p, kind: int, lvl: int, top: int, c: Vector2, sc: float, e: float) -> void:
-	if sc * 72.0 < 0.5:
+# One zoom level of the BB-5 run: 27 rows x 44 column-blocks of tape-ones density.
+# a = screen units per tape cell, mid = tape cell at centre column, rh = row height, step = coarsening.
+static func _bb_grid(p, k: int, a: float, mid: float, rh: float, cx: float, top: float, al: float, gold: float, step: int) -> void:
+	if al <= 0.0:
 		return
-	var cfg: Array = _nest_cfg(kind)
-	var fh: float = cfg[4]
-	var age: float = maxf(float(top - lvl) - 0.5 + e, 0.0)
-	if lvl == 0:
-		if kind == 35:
-			_bb_base(p, 107, 1.0, c, sc, age)
-		else:
-			p.box(c.x - 36.0 * sc, c.y - fh * 0.5 * sc, 72.0 * sc, fh * sc, _age(age, GRAY))
-		return
-	var ratio: float = cfg[6]
-	var child: float = sc * (pow(ratio, e) if lvl == top else ratio)
-	var gx: int = cfg[0]
-	var gy: int = cfg[1]
-	var cw: float = 72.0 * sc / float(gx)
-	var ch: float = fh * sc / float(gy)
-	var gap: float = minf(cw, ch) * 0.09
-	var ink: Color = _age(age, GRAY)
-	for j in range(gy):
-		for i in range(gx):
-			var mx: float = c.x - 36.0 * sc + (float(i) + 0.5) * cw
-			var my: float = c.y - fh * 0.5 * sc + (float(j) + 0.5) * ch
-			if absf(mx - c.x) < 36.0 * child and absf(my - c.y) < fh * 0.5 * child:
+	var bc: int = DATA.META[2 * k + 1]
+	var grid: String = DATA.GRIDS[k]
+	var c0: float = float(DATA.META[2 * k]) - 22.0 * float(bc)
+	var gap: float = 0.0
+	for r in range(0, 27, step):
+		var y: float = top + float(r) * rh
+		if y > 25.0 or y + rh * float(step) < 0.0:
+			continue
+		var ink: Color = GRAY.lerp(GOLD, gold) if (r >= 14 or k == 0) else GRAY
+		for c in range(0, 44, step):
+			var d: float = 0.0
+			for dr in range(step):
+				for dc in range(step):
+					if r + dr < 27 and c + dc < 44:
+						d += float(grid.unicode_at((r + dr) * 44 + c + dc) - 48)
+			d /= float(step * step)
+			if d < 0.5:
 				continue
-			if _h(lvl, i, j) < float(cfg[5]):
-				p.box(mx - cw * 0.5 + gap, my - ch * 0.5 + gap, cw - 2.0 * gap, ch - 2.0 * gap, Color(ink, 0.5 + 0.5 * _h(j, i, lvl + 99)))
-	_nest(p, kind, lvl - 1, top, c, child, e)
+			var x: float = cx + (c0 + float(c * bc) - mid) * a
+			p.box(x, y + gap, float(bc * step) * a - gap, rh * float(step) - gap, Color(ink, al * (0.3 + 0.7 * d / 9.0)))
+
+
+# W_g = three copies of W_(g-1), previous whole in slot g%3; W_0 = the full BB-5 picture.
+static func _bb_sier(p, g: int, cx: float, top: float, w: float, age: float) -> void:
+	if w < 2.6 or (g == 0 and w < 7.0):
+		var ink: Color = _age(age, EDGE)
+		p.box(cx - w * 0.46, top, w * 0.92, w / 3.0 * 0.9, Color(ink, 0.9))
+		return
+	if g == 0:
+		var s: float = w / 72.0
+		var step: int = 1 if w >= 30.0 else (2 if w >= 14.0 else 4)
+		var meta: Array = DATA.META
+		_bb_grid(p, 19, BB_CWD / float(meta[39]) * s, float(meta[38]), BB_RH * s, cx, top, 1.0, clampf(1.0 - age * 0.5, 0.0, 1.0), step)
+		return
+	var slot: int = g % 3
+	for i in range(3):
+		var c: Vector2 = BB_SLOTS[i]
+		_bb_sier(p, g - 1, cx + (c.x - 36.0) * w / 72.0, top + (c.y - BB_TOP) * w / 72.0, w * 0.5, age + 1.0 if i == slot else 0.0)
+
+
+static func _bb_gasket(p, m: int, e: float) -> void:
+	var slot: int = m % 3
+	var c: Vector2 = BB_SLOTS[slot]
+	_bb_sier(p, m - 1, lerpf(36.0, c.x, e), lerpf(BB_TOP, c.y, e), lerpf(72.0, 36.0, e), e)
+	for i in range(3):
+		if i == slot:
+			continue
+		var q: Vector2 = BB_SLOTS[i]
+		_bb_sier(p, m - 1, q.x, q.y + 6.0 * (1.0 - e), 36.0 * e, 0.0)
+
+
+
+
+# ---------- 37 oracle beaver: every lit cell of a space-time diagram is itself the whole diagram ----------
+# The tile is the BB-2 run (6 steps, 7 rows x 4 tape cells). Camera dives into one lit cell per level, 3 taps a level.
+
+const OR_PER := 3.0
+const OR_H0 := 22.0
+const OR_ZOOM := 7.0
+
+
+static func _or_tile() -> Array:
+	if _cache.has("or"):
+		return _cache["or"]
+	var rule: Array = ["1RB", "1LB", "1LA", "1RZ"]
+	var tape: Dictionary = {}
+	var head: int = 0
+	var state: int = 0
+	var snaps: Array = [{}]
+	for i in range(6):
+		var ins: String = rule[state * 2 + int(tape.get(head, 0))]
+		tape[head] = int(ins[0])
+		head += 1 if ins[1] == "R" else -1
+		state = "AB".find(ins[2])
+		snaps.append(tape.duplicate())
+	var lit: Array[Vector2i] = []
+	for t in range(snaps.size()):
+		for pos: int in snaps[t]:
+			if (snaps[t] as Dictionary)[pos] == 1:
+				lit.append(Vector2i(pos + 2, t))
+	_cache["or"] = lit
+	return lit
+
+
+# Offset (in tile heights) of the cell the camera dives into from tile level l.
+static func _or_p(l: int, lit: Array) -> Vector2:
+	var c: Vector2i = lit[(l * 5 + 3) % lit.size()]
+	return Vector2((float(c.x) - 1.5) * 0.5, (float(c.y) - 3.0) / 7.0)
+
+
+static func _oracle(p, n: int, e: float) -> void:
+	var lit: Array = _or_tile()
+	var u: float = float(n - 1 if n > 0 else 0) + (e if n > 0 else 0.0)
+	u = maxf(u, 0.0) / OR_PER
+	var m: int = int(floor(u))
+	var f: float = u - float(m)
+	var z: float = OR_H0 * pow(OR_ZOOM, f)
+	var focus: Vector2 = _or_p(m, lit) * ((1.0 - pow(OR_ZOOM, -f)) / (1.0 - 1.0 / OR_ZOOM))
+	var first: int = maxi(0, m - 2)
+	var cc: Vector2 = Vector2.ZERO
+	var s: float = 1.0
+	for l in range(m - 1, first - 1, -1):
+		s *= OR_ZOOM
+		cc -= _or_p(l, lit) * s
+	var c: Vector2 = Vector2(CX, CY) + (cc - focus) * z
+	_or_draw(p, lit, first, c.x, c.y, s * z, u, 1.0)
+
+
+static func _or_draw(p, lit: Array, l: int, cx: float, cy: float, h: float, u: float, al: float) -> void:
+	if absf(cx - CX) - h > 40.0 or absf(cy - CY) - h * 0.5 > 14.0:
+		return
+	var ink: Color = _age(maxf(u - float(l), 0.0), GRAY)
+	var cw: float = h * 0.5
+	var ch: float = h / 7.0
+	var g: float = minf(cw, ch) * 0.08
+	var kid: float = clampf((ch - 1.6) / 1.0, 0.0, 1.0)
+	for c: Vector2i in lit:
+		var x: float = cx + (float(c.x) - 1.5) * cw
+		var y: float = cy + (float(c.y) - 3.0) * ch
+		if absf(x - CX) - cw * 0.5 > 38.0 or absf(y - CY) - ch * 0.5 > 13.0:
+			continue
+		if kid < 1.0:
+			p.box(x - cw * 0.5 + g, y - ch * 0.5 + g, cw - 2.0 * g, ch - 2.0 * g, Color(ink, al * (1.0 - kid)))
+		if kid > 0.0:
+			_or_draw(p, lit, l + 1, x, y, ch, u, al * kid)
 
 
 # ---------- 36 beeping beaver: a spiral of beeps; every tap the camera pulls back ----------
@@ -306,57 +415,97 @@ static func _beeping(p, n: int, e: float) -> void:
 				p.stroke(tip + Vector2(cos(t0), sin(t0)) * rad, tip + Vector2(cos(t1), sin(t1)) * rad, Color(GOLD, 1.0 - e))
 
 
-# ---------- 38 Rayo: every symbol is a new tile, filling space outward ----------
-
-static func _rayo_order() -> Array:
-	if _cache.has("rayo"):
-		return _cache["rayo"]
-	var cells: Array = []
-	for j in range(-11, 12):
-		for i in range(-30, 31):
-			cells.append(Vector3((float(i) / 2.9) * (float(i) / 2.9) + float(j * j), float(i), float(j)))
-	cells.sort_custom(func(a: Vector3, b: Vector3) -> bool:
-		if a.x != b.x:
-			return a.x < b.x
-		return a.z < b.z if a.z != b.z else a.y < b.y)
-	_cache["rayo"] = cells
-	return cells
 
 
-static func _rayo_scale(cells: Array, k: int) -> float:
-	return minf(1.0, 5.0 / sqrt(maxf((cells[mini(k, cells.size() - 1)] as Vector3).x, 1.0)))
+# ---------- 38 Rayo: a formula of strokes grows symbol by symbol; every variable arcs back to its quantifier ----------
+
+const RY_X := 64.0
+const RY_Y := 18.0
+const RY_SLOT := 6.0
+const RY_GLYPHS := [
+	[[0, 0, 1, 0], [1, 0, 1, 1], [1, 1, 0, 1], [1, 0.5, 0.2, 0.5]],
+	[[0.5, 0.1, 0.9, 0.3], [0.9, 0.3, 0.9, 0.7], [0.9, 0.7, 0.5, 0.9], [0.5, 0.9, 0.1, 0.7], [0.1, 0.7, 0.1, 0.3], [0.1, 0.3, 0.5, 0.1]],
+	[[0.8, 0, 0.3, 0.25], [0.3, 0.25, 0.3, 0.75], [0.3, 0.75, 0.8, 1]],
+	[[0.2, 0, 0.7, 0.25], [0.7, 0.25, 0.7, 0.75], [0.7, 0.75, 0.2, 1]],
+	[[1, 0.05, 0.3, 0.05], [0.3, 0.05, 0, 0.5], [0, 0.5, 0.3, 0.95], [0.3, 0.95, 1, 0.95], [0, 0.5, 1, 0.5]],
+	[[0, 0.3, 1, 0.3], [0, 0.7, 1, 0.7]],
+	[[0, 1, 0.5, 0], [0.5, 0, 1, 1]],
+	[[0, 0.35, 1, 0.35], [1, 0.35, 1, 0.85]],
+]
+
+
+static func _ry_tok(i: int) -> int:
+	match i % 8:
+		0: return 0
+		1, 3, 5: return 1
+		2: return 2
+		4: return 4 if _h(i, 1, 5) < 0.5 else 5
+		6: return 6 if _h(i, 2, 5) < 0.6 else 7
+	return 3
+
+
+# Index of the quantifier a variable symbol is bound by (-1 for other symbols).
+static func _ry_bind(i: int) -> int:
+	var pos: int = i % 8
+	if pos == 1:
+		return i - 1
+	if pos == 3 or pos == 5:
+		return 8 * (i / 8 - int(_h(i, 3, 9) * float(mini(i / 8 + 1, 6))))
+	return -1
+
+
+static func _ry_x(a: float) -> float:
+	if a <= 5.0:
+		return RY_X - RY_SLOT * a
+	return RY_X - 30.0 - 9.0 * log(1.0 + (a - 5.0) / 2.0)
+
+
+static func _ry_s(a: float) -> float:
+	return 1.0 if a <= 5.0 else 1.0 / (1.0 + (a - 5.0) / 2.0)
 
 
 static func _rayo(p, n: int, e: float) -> void:
 	if n == 0:
-		p.dot(CX, CY, EDGE, 0.35)
+		p.dot(RY_X, RY_Y, EDGE, 0.35)
 		return
-	var cells: Array = _rayo_order()
-	var cnt: int = mini(n, cells.size())
-	var s: float = _rayo_scale(cells, cnt - 1)
-	if cnt > 1:
-		s = lerpf(_rayo_scale(cells, cnt - 2), s, e)
-	var pitch: float = 2.4 * s
-	var sub: float = 0.68 * s
-	for k in range(cnt):
-		var cell: Vector3 = cells[k]
-		var mid: Vector2 = Vector2(CX + cell.y * pitch, CY + cell.z * pitch)
-		var fresh: bool = k == cnt - 1 and n <= cells.size()
-		var a: float = maxf(float(cnt - 1 - k) - 0.5 + e, 0.0)
-		var ink: Color = _age(a, GRAY).lerp(EDGE, clampf((a - 15.0) / 120.0, 0.0, 0.75))
-		var z: float = lerpf(1.6, 1.0, e) if fresh else 1.0
-		if fresh:
-			ink.a = e
-		var lit: int = 0
-		for q in range(6):
-			var on: bool = _h(k, q, 7) < 0.5
-			var col: int = q / 3
-			var row: int = q % 3
-			if lit == 0 and q == 5:
-				on = true
-			if not on:
-				continue
-			lit += 1
-			var cols: Array = [1] if col == 1 else [col, 2 - col]
-			for mc: int in cols:
-				p.box(mid.x + (float(mc) - 1.5) * sub * z + sub * 0.1, mid.y + (float(row) - 1.5) * sub * z + sub * 0.1, sub * z * 0.82, sub * z * 0.82, ink)
+	for i in range(n - 1, -1, -1):
+		var a: float = float(n - 1 - i) - (1.0 - e)
+		var x: float = _ry_x(a)
+		if x < 1.0:
+			break
+		var s: float = _ry_s(a)
+		var fresh: bool = i == n - 1
+		var ink: Color = _age(maxf(a, 0.0) * 0.35, EDGE)
+		var gh: float = 6.0 * s
+		var part: float = e if fresh else 1.0
+		if s < 0.25:
+			p.dot(x, RY_Y, ink, 0.25)
+		else:
+			var segs: Array = RY_GLYPHS[_ry_tok(i)]
+			var cut: float = part * float(segs.size())
+			for k in range(segs.size()):
+				var q: Array = segs[k]
+				var t: float = clampf(cut - float(k), 0.0, 1.0)
+				if t <= 0.0:
+					break
+				var o: Vector2 = Vector2(x - 0.31 * gh, RY_Y - gh * 0.5)
+				var p0: Vector2 = o + Vector2(q[0], q[1]) * Vector2(0.62 * gh, gh)
+				var p1: Vector2 = o + Vector2(q[2], q[3]) * Vector2(0.62 * gh, gh)
+				p.stroke(p0, p0.lerp(p1, t), ink)
+		var b: int = _ry_bind(i)
+		if b < 0:
+			continue
+		var xb: float = _ry_x(float(n - 1 - b) - (1.0 - e))
+		if x - xb < 0.5:
+			continue
+		var yb: float = RY_Y - 3.0 * s - 0.6
+		var ry: float = clampf((x - xb) * 0.45, 0.5, 13.0)
+		var prev: Vector2 = Vector2(xb, yb)
+		var arc_ink: Color = _age(maxf(a, 0.0) * 0.3, EDGE)
+		for k in range(1, 13):
+			var t: float = float(k) / 12.0
+			if fresh and t > e:
+				break
+			var cur: Vector2 = Vector2(lerpf(xb, x, t), yb - ry * sin(PI * t))
+			p.stroke(prev, cur, arc_ink)
+			prev = cur
