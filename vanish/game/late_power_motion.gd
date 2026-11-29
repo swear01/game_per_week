@@ -3,6 +3,7 @@ extends RefCounted
 # only stage objects that stand for the math are drawn, no frames, no text.
 # `p` is large_patterns.gd's Diagram (untyped here to avoid a cyclic preload).
 
+const LateArrows = preload("res://late_arrows.gd")
 const GOLD := Color("#d9c58b")
 const GRAY := Color("#8a8678")
 const EDGE := Color("#625744")
@@ -12,8 +13,9 @@ const CAP := 5 # Operand bars beyond this are a sampled window, not the true cou
 
 static func tap_ms(key: String) -> float:
 	match key:
-		"square", "tower_double", "tower_in_tower", "triple", "quadruple", "quintuple", "sextuple": return 300.0
-		"growing_power", "tower", "variable_arrows": return 240.0
+		"square", "tower_double", "tower_in_tower": return 300.0
+		"growing_power", "tower": return 240.0
+		"triple", "quadruple", "quintuple", "sextuple", "variable_arrows": return LateArrows.tap_ms(key)
 	return 0.0
 
 
@@ -24,8 +26,7 @@ static func draw(p, key: String, n: int, e: float) -> void:
 		"tower": _tower(p, n, e)
 		"tower_double": _tower_double(p, n, e)
 		"tower_in_tower": _tower_in_tower(p, n, e)
-		"variable_arrows": _variable(p, n, e)
-		_: _arrows(p, key, n, e)
+		_: LateArrows.draw(p, key, n, e)
 
 
 static func _span(e: float, from: float, to: float) -> float:
@@ -177,60 +178,3 @@ static func _tower_in_tower(p, n: int, e: float) -> void:
 	var before: int = heights[mini(n, 3)]
 	var fresh := maxi(now - before, 1) if n > 0 else 2
 	_rise(p, 55, 20, before, fresh, e if n > 0 else 1.0, 10)
-
-
-# a ↑^k b: the lower row applies one lower operator to the previous value and
-# feeds it back as the right operand, which gains one bar.
-static func _arrows(p, key: String, n: int, e: float) -> void:
-	var rank := 3 + ["triple", "quadruple", "quintuple", "sextuple"].find(key)
-	var grown := n <= CAP # Before the cap the pile gains a bar; after it, it scrolls.
-	var bars := mini(n, CAP) + (1 if rank == 3 else 2)
-	var feed := _bump(e, 0.0, 0.55)
-	var carry := _bump(e, 0.3, 0.85)
-	var land := _span(e, 0.6, 1.0) if n > 0 else 1.0
-	if n == 0:
-		feed = 0.0
-		carry = 0.0
-	_units(p, 8, 11, 2, GRAY)
-	p.arrows_up(35.0 - rank * 2, 6, rank, GOLD)
-	p.stroke(Vector2(35, 12), Vector2(35, 15), EDGE.lerp(GOLD, feed))
-	p.arrows_up(35.0 - (rank - 1) * 2, 16, rank - 1, GRAY.lerp(GOLD, feed))
-	p.arrow(49, 19, 10, EDGE.lerp(GOLD, carry))
-	for i in range(bars - 1 if grown else bars):
-		var slot := float(i) - (0.0 if grown else land)
-		var ink := GRAY
-		if i == (bars - 2 if grown else bars - 1):
-			ink = GOLD.lerp(GRAY, land)
-		var alpha := 1.0 - land if not grown and i == 0 else 1.0
-		p.box(55, 17 - (slot + 1) * 2, 5, 1, Color(ink, alpha))
-	if grown:
-		p.box(55, 17 - bars * 2, 5.0 * land, 1, GOLD)
-	else:
-		p.box(55, 17 - (bars - land + 1) * 2, 5, 1, Color(GOLD, land))
-
-
-static func _up(p, x: float, y: float, grow: float, ink: Color) -> void:
-	var tip := Vector2(x + 1, y)
-	p.stroke(tip + Vector2(0, 4.5 * grow), tip, ink)
-	p.stroke(tip + Vector2(-1.25, 1.5) * grow, tip, ink)
-	p.stroke(tip + Vector2(1.25, 1.5) * grow, tip, ink)
-
-
-# 3 ↑^k 3: the arrow count rises by one; past six the row scrolls through a window.
-static func _variable(p, n: int, e: float) -> void:
-	var e_new := e if n > 0 else 1.0
-	var rank := mini(n, 5) + 1
-	var scrolls := n > 5
-	_units(p, 8, 11, 3, GRAY)
-	_units(p, 55, 15, 3, GRAY)
-	var old := rank if scrolls else rank - 1
-	var origin := 35.0 - rank * 2 if scrolls else lerpf(35.0 - old * 2, 35.0 - rank * 2, e_new)
-	for j in range(old):
-		var slot := float(j) - (e_new if scrolls else 0.0)
-		var ink := GRAY
-		if j == old - 1:
-			ink = GOLD.lerp(GRAY, e_new)
-		var alpha := 1.0 - e_new if scrolls and j == 0 else 1.0
-		_up(p, origin + slot * 4, 6, 1.0, Color(ink, alpha))
-	var at := float(rank - 1) + ((1.0 - e_new) if scrolls else 0.0)
-	_up(p, origin + at * 4, 6, 1.0, Color(GOLD, e_new))
