@@ -2,6 +2,8 @@ extends SceneTree
 
 const Run = preload("res://run.gd")
 const Growth = preload("res://growth.gd")
+const Scale = preload("res://scale.gd")
+const Magnitudes = preload("res://magnitudes.gd")
 
 func _initialize() -> void:
 	var run := Run.new()
@@ -27,9 +29,9 @@ func _initialize() -> void:
 		passed = passed and run.ready() and not run.display_rule().is_empty()
 		passed = check_public_amounts(run, "default threshold " + Growth.key(stage)) and passed
 		if Growth.key(stage) == "graphs":
-			passed = passed and run.balance_text() == "≈1.79799×10^951" and run.cost_text() == run.balance_text()
+			passed = passed and run.balance_text() == "1.79799×10^951" and run.cost_text() == run.balance_text()
 		if Growth.key(stage) == "tower":
-			passed = passed and run.balance_text() == "≈2↑↑79"
+			passed = passed and run.balance_text().begins_with("≥10↑↑")
 		if stage + 1 < Growth.count():
 			var quote := run.next_price()
 			var cost := run.next_target()
@@ -62,7 +64,7 @@ func _initialize() -> void:
 	var skipped := run.stage + 2
 	var before_shortcut := run.balance_text()
 	run.advance()
-	passed = passed and before_shortcut.begins_with("≈") and run.balance_text().begins_with("≈")
+	passed = passed and before_shortcut.contains("×10^")
 	passed = passed and run.balance_text().contains("10^21")
 	passed = passed and run.stage == skipped and run.target() == Growth.budget(skipped)
 	passed = passed and run.display_value(0) == "3"
@@ -93,6 +95,7 @@ func _initialize() -> void:
 	passed = check_last_increments() and passed
 	passed = check_large_carry() and passed
 	passed = check_stage_jumps() and passed
+	passed = check_decimal_scale() and passed
 	if passed:
 		print("Vanish: %d series, %d taps, handoffs, credit, shortcut, carried balance and stage jumps OK" % [Growth.count(), total])
 	else:
@@ -191,7 +194,7 @@ func check_readable_balances() -> bool:
 		if key == "harmonic":
 			passed = check_amount(run.balance_text(), 14.4034, "million-step harmonic balance") and passed
 		if key == "sandpile":
-			passed = passed and run.balance_text() == "≈4.16668×10^16"
+			passed = passed and run.balance_text() == "4.16668×10^16"
 		if key == "tower_in_tower":
 			passed = passed and run.compact_balance().contains("↑↑")
 		if key == "busy_beaver":
@@ -225,10 +228,10 @@ func check_last_increments() -> bool:
 				passed = passed and run.balance_text() == "1.5607225761" and run.compact_balance() == run.balance_text()
 				run.step = 58
 				passed = passed and run.balance_text() == "1.5707963268" and run.compact_balance() == run.balance_text()
-				passed = passed and run.last_increment_text() == "≈2.3327×10^−35"
+				passed = passed and run.last_increment_text() == "2.3327×10^−35"
 			"harmonic":
 				run.step = 3
-				passed = passed and run.last_increment_text() == "≈0.3333"
+				passed = passed and run.last_increment_text() == "0.3333"
 			"golomb":
 				run.step = 2
 				passed = passed and run.last_increment_text() == "0"
@@ -251,23 +254,27 @@ func check_last_increments() -> bool:
 				passed = passed and run.last_increment_text() == "8"
 				run.step = 1000000
 				passed = passed and run.last_increment_text() == "≥4"
-				passed = passed and run.balance_text().begins_with("≈3.1416")
+				passed = passed and (run.balance_text().begins_with("3.1416") or run.balance_text().begins_with("≥3.1416"))
 			"fib":
 				run.step = 10
 				passed = passed and run.last_increment_text() == "55"
 			"conway":
 				run.step = 1
-				passed = passed and run.last_increment_text() == "≥(3→3→2→3)"
+				passed = passed and run.last_increment_text().begins_with("≥10↑")
 				passed = passed and run.balance_detail().contains("G(78)")
 			"busy_beaver":
 				run.step = 108
-				passed = passed and run.last_increment_text() == "≥7×TREE(3)"
+				passed = passed and run.last_increment_text().begins_with("≥10↑")
 				passed = passed and run._numeric_increment(stage, 108, "") == 47176763.0
 			"rayo":
 				run.step = 1000000
 				passed = passed and run.last_increment_text().begins_with("≥")
-				passed = passed and run.last_increment_text() == "≥73×BBB(74)"
-				passed = passed and run.balance_text() == "≥Rayo(1000000)"
+				passed = passed and run.last_increment_text().begins_with("≥10↑")
+				passed = passed and run.balance_text().begins_with("≥10↑")
+			"square", "growing_power", "tower":
+				# Adjacent tower layers: the increment is about the new term, never ≥0.
+				run.step = {"square": 22, "growing_power": 9, "tower": 5}[Growth.key(stage)]
+				passed = _expect(run.last_increment_text().begins_with("10^"), "%s increment %s" % [Growth.key(stage), run.last_increment_text()]) and passed
 		run.step = gate
 		run.advance()
 	return passed
@@ -277,7 +284,7 @@ func check_public_amounts(run: Run, scenario: String) -> bool:
 	var valid := true
 	for amount in [run.balance_text(), run.compact_balance(), run.cost_text(), run.compact_cost(), run.last_increment_text()]:
 		var token := String(amount).replace("×10^−", "×10^")
-		if token.is_empty() or token.contains("+") or token.contains("−") or token.contains("-") or token.contains("Δ") or token.contains("Q") or token.contains("(P") or token.begins_with("B1"):
+		if token.is_empty() or token.contains("+") or token.contains("−") or token.contains("-") or token.contains("Δ") or token.contains("Q") or token.contains("(P") or token.begins_with("B1") or token.contains("≈") or token.contains("…") or token.contains("→") or token.contains("TREE") or token.contains("Rayo") or token.contains("BB") or token.contains("G(") or token.contains("SSCG") or token.contains("2↑"):
 			push_error("%s: calculation leaked into HUD (%s)" % [scenario, amount])
 			valid = false
 	return valid
@@ -350,3 +357,45 @@ func _jump_state(run: Run) -> Array:
 		run.stage, run.step, run.won, run.ready(), run.target(), run.previous_record, run.previous_title,
 		run.display_value(run.step), run.balance_text(), run.cost_text(), run.balance_detail(),
 	]
+
+
+# Base-ten scale: the two reference magnitudes, tower floors, overflow and monotone bounds.
+func check_decimal_scale() -> bool:
+	var passed := true
+	passed = _expect(Scale.text(Scale.num(25000000.0)) == "2.5×10^7", "trim mantissa zeros") and passed
+	var square := Scale.text(Scale.exp2(Scale.num(pow(2.0, 62.0))))
+	var price := Scale.text(Scale.exp2(Scale.num(pow(2.0, 78.0))))
+	passed = _expect(square == "10^(1.38826×10^18)", "2^(2^62) reads %s" % square) and passed
+	passed = _expect(price == "10^(9.09807×10^22)", "2^(2^78) reads %s" % price) and passed
+	passed = _expect(Scale.text(Scale.tower2(Scale.num(5.0))) == "2.00353×10^19728", "2↑↑5") and passed
+	var power := Scale.text(Magnitudes.of(_stage_index("growing_power"), 78))
+	passed = _expect(power == "10^(2.69307×10^116)", "growing_power n78 reads %s" % power) and passed
+	var banned := ["≈", "…", "→", "TREE", "Rayo", "BB", "SSCG", "G(", "2↑", "Δ", "Q"]
+	var run := Run.new()
+	var stage_count := Growth.count()
+	for stage in stage_count:
+		run.jump_to_stage(stage)
+		run.advance()
+		for point in [0, 1, 2, 78, 1000000, 1 << 62, Growth.INT_MAX]:
+			run.step = point
+			var shown := [run.balance_text(), run.compact_balance(), run.cost_text(), run.compact_cost(), run.last_increment_text()]
+			for text: String in shown:
+				for token: String in banned:
+					if text.contains(token) or text.is_empty():
+						passed = _expect(false, "%s at %d leaks '%s' in %s" % [Growth.key(stage), point, token, text])
+			if point > 0 and run.compact_balance().length() > 25 and not run.compact_balance().begins_with("≥"):
+				passed = _expect(false, "%s at %d compact too long: %s" % [Growth.key(stage), point, run.compact_balance()])
+	return passed
+
+
+func _expect(condition: bool, message: String) -> bool:
+	if not condition:
+		push_error(message)
+	return condition
+
+
+func _stage_index(key: String) -> int:
+	for stage in Growth.count():
+		if Growth.key(stage) == key:
+			return stage
+	return -1
