@@ -1,7 +1,9 @@
 #!/bin/sh
 set -eu
-game_dir="$(cd "$(dirname "$0")/game" && pwd)"
-if command -v godot >/dev/null 2>&1; then
-    exec godot --path "$game_dir"
+vanish_dir=$(CDPATH= cd "$(dirname "$0")" && pwd)
+game_dir="$vanish_dir/game"
+godot_bin=$(command -v godot || printf '%s\n' /Applications/Godot.app/Contents/MacOS/Godot)
+if [ "$(uname -s)" = Darwin ]; then
+    exec /bin/sh "$vanish_dir/macos/launch.sh" "$game_dir" "$godot_bin" "$@"
 fi
-exec /Applications/Godot.app/Contents/MacOS/Godot --path "$game_dir"
+exec "$godot_bin" --path "$game_dir" "$@"

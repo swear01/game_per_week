@@ -4,7 +4,7 @@
 
 39 系正常路線共 2,586 下成長，再按 39 次躍遷或通關。
 
-在 Mac 雙擊 [Vanish.command](Vanish.command)。用 Godot 4.7.2 開啟 [game/project.godot](game/project.godot) 可按 F5 執行。
+macOS 自動試玩從 shell 直接執行 [Vanish.command](Vanish.command)，遊戲視窗會在背景開啟，點選後即可使用鍵盤。啟動器使用 Xcode Command Line Tools 為目前的 Godot 產生啟動擴充。用 Godot 4.7.2 開啟 [game/project.godot](game/project.godot) 可按 F5 執行。
 
 - 點中央數字或按空白鍵，往當前數列走一項。這一步增加的量會加進餘額。
 - 點「躍遷」或按 Enter 進入下一系。右上標多少就從餘額扣多少。第一系的價格是 1.55，第 3 下長到約 1.5607，扣完帶約 0.0107 進入調和系。再點一下加 1，餘額變成約 1.0107。後續的扣款是該系走到目標所需的新增金額，先前結餘和超額都會留下。
