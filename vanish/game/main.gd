@@ -516,7 +516,7 @@ func _fit_amount(get_text: Callable, max_width: float, smallest: int) -> String:
 
 func _gain_text(chars: int) -> String:
 	var amount := run.last_increment_text(chars).trim_prefix("≈")
-	return amount if amount.begins_with("≥") or amount == "—" else "+" + amount
+	return amount if amount == "—" else "+" + amount
 
 func _compact(value: String, max_width: float, smallest: int, getter: Callable) -> String:
 	if _measure(numeric_font, value, smallest) <= max_width:

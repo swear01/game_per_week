@@ -111,8 +111,7 @@ func last_increment_text(width: int = 25) -> String:
 	return _show(_total(_increment(stage, step, _current_parameter()), 1, false), width)
 
 func _show(amount: Dictionary, width: int) -> String:
-	var bound := Scale.is_lower_bound(amount)
-	return ("≥" if bound else "") + Scale.text(amount, width - (1 if bound else 0))
+	return Scale.text(amount, width)
 
 # gain + taps × (previous gate price), optionally on top of the carried balance.
 func _total(gain: Dictionary, taps: int, with_carry: bool) -> Dictionary:
