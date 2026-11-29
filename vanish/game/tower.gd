@@ -31,6 +31,8 @@ func show_progress(current: int, count: int, _target: int) -> void:
 	_ready_seen = true
 	series = current
 	step = count
+	if Growth.key(series) in ["log_add", "primes", "golomb"]:
+		clip_contents = false # these figures may climb behind the balance
 	_tapping = tapped and size.x >= 50.0 and not _reduced()
 	_started = Time.get_ticks_msec()
 	set_process(_tapping)
@@ -64,9 +66,11 @@ func _tap_ms() -> float:
 		"sandpile": return 360.0
 		"partitions", "fib": return 300.0
 		"lattice_circle", "graphs": return 230.0
+		"golomb", "wave", "log_add", "rule90": return 280.0
 		"triangular":
-			if Early._tri(Early._tri_root(step)) == step:
-				return 200.0
+			return 440.0 if Early._tri(Early._tri_root(step)) == step else 260.0
+		"primes":
+			return 400.0 if Early._prime(step) else 260.0
 	return TAP_MS
 
 func _area() -> Rect2:
@@ -101,7 +105,7 @@ func _shape(count: int, now: int, before: int, e: float) -> void:
 		_draw_stack(now, before, e, count == 2)
 	elif count < 14:
 		var key := Growth.key(count)
-		if key in ["triangular", "rule90"]:
+		if key in ["triangular", "rule90", "log_add", "primes", "golomb"]:
 			var viewport_top := -stack_headroom
 			area = Rect2(-grid_side_room, viewport_top, size.x + 2.0 * grid_side_room, area.end.y - viewport_top)
 		Early.draw(self, key, now, before, e, area)
