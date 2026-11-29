@@ -297,88 +297,161 @@ static func _insert(p: Diagram, n: int, e: float) -> void:
 	var c := p.bounds.get_center()
 	var radius := 0.46 * minf(p.bounds.size.x, p.bounds.size.y)
 	var m := n + 2
-	var dirs := func(i: int, cnt: int) -> Vector2:
-		return Vector2.from_angle(TAU * i / cnt - PI * 0.5)
 	var cnt := mini(m, 40)
 	var s := minf(0.34, 3.0 / cnt)
+	var batch := FanBatch.new(p)
 	# Old whole: its centre moves out along spoke 0 while it shrinks to tip size.
-	var old_scale := lerpf(1.0, s, e)
-	_fan(p, c + dirs.call(0, cnt) * radius * e, radius * old_scale, m - 1, 1, e, 1.0)
+	_fan(batch, c + _spoke(0, cnt) * radius * e, radius * lerpf(1.0, s, e), m - 1, 1, e, 1.0)
+	# Every other tip carries the same small copy: build it once, stamp it at each tip.
+	var copy := FanBatch.new(p)
+	if e > 0.0:
+		_fan(copy, Vector2.ZERO, radius * s * e, m - 1, 1, 0.0, e)
 	for i in range(cnt):
-		var tip: Vector2 = c + dirs.call(i, cnt) * radius * e
+		var tip := c + _spoke(i, cnt) * radius * e
 		_seg(p, c, tip, _age_ink(0.0), 2.0)
 		if i > 0:
-			_fan(p, tip, radius * s * e, m - 1, 1, 0.0, e)
+			batch.stamp(copy, tip)
+	batch.flush()
 	p.disc(c, 3.0, GOLD)
 
 
+static func _spoke(i: int, cnt: int) -> Vector2:
+	return Vector2.from_angle(TAU * i / cnt - PI * 0.5)
+
+
+# Collects the small spokes and leaf dots of the fans as line segments and draws them with one multiline call per width
+# (was one draw call per piece, ~9000 per tap). Each piece fades by the area edge at its midpoint; pieces outside are dropped.
+class FanBatch:
+	var p: Diagram
+	var slot_of := {} # width -> index
+	var pts: Array[PackedVector2Array] = []
+	var cols: Array[PackedColorArray] = []
+	var widths := PackedFloat32Array()
+
+	func _init(diagram: Diagram) -> void:
+		p = diagram
+
+	func _slot(width: float) -> int:
+		if not slot_of.has(width):
+			slot_of[width] = pts.size()
+			pts.append(PackedVector2Array())
+			cols.append(PackedColorArray())
+			widths.append(width)
+		return slot_of[width]
+
+	func add(a: Vector2, b: Vector2, ink: Color, width: float) -> void:
+		var k := _slot(width)
+		pts[k].append(a)
+		pts[k].append(b)
+		cols[k].append(ink)
+
+	func stamp(other: FanBatch, offset: Vector2) -> void:
+		for w in other.widths.size():
+			var k := _slot(other.widths[w])
+			var src := other.pts[w]
+			for j in range(0, src.size(), 2):
+				pts[k].append(src[j] + offset)
+				pts[k].append(src[j + 1] + offset)
+			cols[k].append_array(other.cols[w])
+
+	func flush() -> void:
+		for k in pts.size():
+			var src := pts[k]
+			var out_pts := PackedVector2Array()
+			var out_cols := PackedColorArray()
+			for j in range(0, src.size(), 2):
+				var mid := (src[j] + src[j + 1]) * 0.5
+				if not p.bounds.has_point(mid):
+					continue
+				out_pts.append(src[j])
+				out_pts.append(src[j + 1])
+				var ink := cols[k][j / 2]
+				out_cols.append(Color(ink, ink.a * p.edge_alpha(mid.y)))
+			if not out_cols.is_empty():
+				p.canvas.draw_multiline_colors(out_pts, out_cols, widths[k], true)
+
+
 # A fan of m spokes around c with spoke length radius; each tip carries a fan of m-1.
-static func _fan(p: Diagram, c: Vector2, radius: float, m: int, depth: int, shift: float, alpha: float) -> void:
-	if not p.bounds.grow(radius).has_point(c):
-		return
+static func _fan(batch: FanBatch, c: Vector2, radius: float, m: int, depth: int, shift: float, alpha: float) -> void:
 	if m <= 1 or radius < 2.5:
-		var ink := _age_ink(depth + shift)
-		ink.a = alpha
-		p.disc(c, clampf(radius * 0.5, 1.0, 3.0), ink)
+		var dot := _age_ink(depth + shift)
+		dot.a = alpha
+		# A dot: a stub as wide as the dot is round.
+		batch.add(c - Vector2(0.25, 0), c + Vector2(0.25, 0), dot, 2.0 * clampf(radius * 0.5, 1.0, 3.0))
 		return
 	var cnt := mini(m, 12)
 	var s := minf(0.34, 3.0 / cnt)
 	var ink := _age_ink(float(depth - 1) + shift)
 	ink.a = alpha
 	for i in range(cnt):
-		var tip := c + Vector2.from_angle(TAU * i / cnt - PI * 0.5) * radius
-		_seg(p, c, tip, ink, maxf(0.8, 1.6 - 0.3 * depth))
-		_fan(p, tip, radius * s, m - 1, depth + 1, shift, alpha)
+		var tip := c + _spoke(i, cnt) * radius
+		batch.add(c, tip, ink, maxf(0.8, 1.6 - 0.3 * depth))
+		_fan(batch, tip, radius * s, m - 1, depth + 1, shift, alpha)
 
 
-# Graphs: the newest points sit on a ring with every possible edge between them (a
-# thin line when absent, bright when chosen); older points sink into a small cloud
-# at the centre. The newest point's choices flicker through while it lands.
-const GRAPH_RING := 11
+# Graphs: every point sits on a ring and every chosen edge is a chord, so the whole graph is readable at once. A tap adds
+# one point; its v-1 candidate edges sweep around the ring in turn, each either growing into a gold edge or flashing
+# and vanishing (the independent yes/no that doubles the count). Older edges cool from gold to gray by generation.
+# Past GRAPH_RING points the ring keeps the newest ones and the rest sink into a dim cloud at the centre; the newest
+# point still reaches into the cloud with a sample of its edges.
+const GRAPH_RING := 28
+const GRAPH_CLOUD := 150
+const GRAPH_CLOUD_LINES := 24
 
 static func _graph_choices(p: Diagram, n: int, e: float) -> void:
 	var v := n + 2
-	var area := p.bounds
-	var c := area.get_center()
-	var radius := 0.4 * minf(area.size.x, area.size.y)
-	var step := TAU / GRAPH_RING
-	var spacing := minf(5.0, 0.45 * radius / sqrt(maxf(v, 1.0)))
-	var flick := 0 if e >= 0.999 else 1 + int(e * 8.0)
-	var pos := {}
-	var fade := {}
-	for j in range(maxi(0, v - 1 - GRAPH_RING - 400), v):
-		var a := float(v - 1 - j) - 1.0 + e
-		var t := clampf(a - (GRAPH_RING - 2), 0.0, 1.0)
-		var ring := c + Vector2.from_angle(-PI * 0.5 + a * step) * radius
-		var cloud := c + Vector2.from_angle(j * 2.39996) * spacing * sqrt(j + 1.0)
-		pos[j] = ring.lerp(cloud, t)
-		fade[j] = a
-	var ring_set: Array[int] = []
-	for j in pos.keys():
-		if fade[j] < GRAPH_RING - 1:
-			ring_set.append(j)
-	for x in range(ring_set.size()):
-		for y in range(x + 1, ring_set.size()):
-			var i: int = ring_set[x]
-			var j: int = ring_set[y]
-			var newest := maxi(i, j) == v - 1
-			var present := _edge_on(i, j, flick if newest else 0)
-			var ink := (GOLD if newest else _age_ink(minf(fade[i], fade[j]))) if present else SHADE
-			if newest:
-				ink.a = e if present else 1.0
-			_seg(p, pos[i], pos[j], ink, 1.6 if present else 0.7)
-	# The newest point's choices towards the cloud.
-	var last: Vector2 = pos[v - 1]
-	for j in range(maxi(0, v - 1 - GRAPH_RING - 400), v - GRAPH_RING + 1):
-		if j % 4 == 0 and _edge_on(j, v - 1, flick) and pos.has(j):
-			_seg(p, last, pos[j], Color(GOLD, 0.35 * e), 0.8)
-	for j in pos.keys():
-		var a: float = fade[j]
-		var ink := GOLD if j == v - 1 else _age_ink(a)
-		var r := clampf(radius * 0.035, 3.0, 7.0) if a < GRAPH_RING - 1 else 1.6
-		if j == v - 1:
-			r *= e
-		p.disc(pos[j], r, ink)
+	var c := p.bounds.get_center()
+	var radius := 0.44 * minf(p.bounds.size.x, p.bounds.size.y)
+	var ring := mini(v, GRAPH_RING)
+	var first := v - ring # oldest point still on the ring
+	var dot := clampf(radius * TAU / ring * 0.28, 1.6, 5.0)
+	var cloud_step := 0.3 * radius / sqrt(maxf(first, 1.0))
+	var batch := FanBatch.new(p)
+	# Position of point j; its ring slot slides one place per tap, and the oldest slides into the cloud.
+	var place := func(j: int) -> Vector2:
+		var frac: float
+		if v <= GRAPH_RING:
+			frac = j * lerpf(1.0 / (v - 1), 1.0 / v, e)
+		else:
+			frac = (j - (v - 1) + ring - 1 + (1.0 - e)) / ring
+		var on_ring := c + Vector2.from_angle(-PI * 0.5 + TAU * frac) * radius
+		if j >= first:
+			return on_ring
+		var rest := c + Vector2.from_angle(j * 2.39996) * cloud_step * sqrt(j + 1.0)
+		return on_ring.lerp(rest, clampf(e + (first - 1 - j), 0.0, 1.0)) if j == first - 1 else rest
+	var spot := {}
+	for j in range(first, v):
+		spot[j] = place.call(j)
+	var newest: Vector2 = spot[v - 1]
+	var thin := clampf(8.0 / sqrt(float(ring)), 0.35, 1.0)
+	for x in range(first, v - 1):
+		for y in range(x + 1, v - 1):
+			if _edge_on(x, y, 0):
+				var ink := _age_ink(float(v - 2 - y) - 1.0 + e)
+				ink.a = thin
+				batch.add(spot[x], spot[y], ink, 0.9)
+	# The newest point's candidates sweep round the ring, oldest neighbour first.
+	for j in range(first, v - 1):
+		var reveal := clampf(e * 1.7 - 0.7 * float(j - first) / maxi(ring - 1, 1), 0.0, 1.0)
+		var on := _edge_on(j, v - 1, 0)
+		var tip: Vector2 = newest.lerp(spot[j], reveal)
+		var ink := GOLD if on else Color(GRAY, 0.5 * (1.0 - reveal))
+		if on or reveal < 1.0:
+			batch.add(newest, tip, ink, 1.6 if on else 0.8)
+	# Reach into the cloud: a sample of the newest point's edges to the points that have sunk into it.
+	if first > 0:
+		var lo := maxi(0, first - GRAPH_CLOUD)
+		var stride := maxi(1, (first - lo) / GRAPH_CLOUD_LINES)
+		for j in range(lo, first, stride):
+			if _edge_on(j, v - 1, 0):
+				batch.add(newest, newest.lerp(place.call(j), e), Color(GOLD, 0.45), 0.8)
+		for j in range(lo, first):
+			var rest: Vector2 = place.call(j)
+			batch.add(rest - Vector2(0.25, 0), rest + Vector2(0.25, 0), Color(_age_ink(float(v - 1 - j)), 0.7), 2.0)
+	batch.flush()
+	for j in range(first, v):
+		var ink := GOLD if j == v - 1 else _age_ink(float(v - 1 - j) - 1.0 + e)
+		p.disc(spot[j], dot * (e if j == v - 1 else 1.0), ink)
 
 
 static func _edge_on(i: int, j: int, variant: int) -> bool:
