@@ -136,11 +136,14 @@ func _increment(position: int, reached: int, parameter: String) -> Dictionary:
 func _native_difference(position: int, reached: int, from: int, parameter: String) -> Dictionary:
 	var known := _symbolic_bound(position, reached, from)
 	var best: Dictionary = Scale.with_bound(Scale.zero()) if known.is_empty() else known
-	if not parameter.is_empty():
+	if not parameter.is_empty() and not Magnitudes.is_late(position):
 		return best
 	var now := Magnitudes.of(position, reached)
 	if now.is_empty():
 		return best
+	if now.kind == Scale.LATE:
+		# gain from 0 is the term itself; an increment is at least half of it (terms at least double)
+		return now if from == 0 else Scale.scale(now, 0.5)
 	var floor_ := _doubling_floor(position, reached, from, now)
 	if not floor_.is_empty():
 		best = Scale.larger(best, floor_)
