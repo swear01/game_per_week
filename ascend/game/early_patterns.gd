@@ -372,76 +372,94 @@ static func _grid_square(c: CanvasItem, a: Rect2, x: float, y: float, ink: Color
 	if block.has_area():
 		c.draw_rect(block, ink)
 
-# Rule 90: Pascal's triangle mod 2, Sierpinski rows centred on the axis. Cell j of row r is lit when C(r, j) is odd,
-# i.e. j is a bit-subset of r (the neighbour-XOR step). The newest row sits at the bottom and the rest climbs.
+# Rule 90 is Pascal's triangle mod 2: cell j of row r is lit when j is a bit-subset of r. The stage counts every lit
+# cell so far, so the whole triangle stays in view. Rows keep the grid pitch while they fit; after that the camera
+# pulls back with the apex pinned and the newest row on the floor. A tap is the rule itself: every cell of the last
+# row splits left and right, and two halves that meet cancel.
+const RULE90_DENSE := 4.0 # below this pitch the rows are drawn as self-similar triangles instead of cells
+
 static func rule90(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> void:
 	var active := before < now
-	var half := GRID_PITCH * 0.5
-	var base := a.end.y - GRID_PITCH
-	var reach := mini(now, ceili((base - a.position.y) / GRID_PITCH) + 1)
-	var mid := a.get_center().x
-	var half_view := ceili(a.size.x * 0.5 / half) + 1
-	if _rule90_lit(now, reach, half_view) < (reach + 1) * (half_view + 1) / 12: # sparse crop: zoom out
-		_rule90_whole(c, now, reach, e, active, a, base, mid)
+	var cut := float(now) - (1.0 - e if active else 0.0) # rows above the floor, fractional while a tap lands
+	var floor_y := _rule90_floor(a)
+	var pitch := _rule90_pitch(cut, a)
+	var cell := pitch * GRID_CELL / GRID_PITCH
+	var mid := roundf(a.get_center().x - GRID_CELL * 0.5) + GRID_CELL * 0.5
+	var fresh := INK.lerp(WHITE, 1.0 - e) if active else INK
+	if pitch < RULE90_DENSE:
+		var bits := Growth._bit_length(now)
+		var span := pow(2.0, bits)
+		_sierpinski(c, Vector2(mid, floor_y - (cut + 1.0) * pitch), span * pitch, (cut + 1.0) / span, floor_y)
+		var line := maxf(cell, 1.5)
+		_rule90_line(c, now, bits - 1, mid, pitch, floor_y - line, line, fresh)
 		return
-	for offset in range(reach, -1, -1):
-		var row := now - offset
-		var y := base - offset * GRID_PITCH + ((1.0 - e) * GRID_PITCH if active and offset > 0 else 0.0)
-		var fade := edge_fade(y + GRID_CELL * 0.5, a.position.y, a.end.y + GRID_PITCH, 2.5 * GRID_PITCH)
-		var ink := INK if offset == 0 else DIM.lerp(OUTLINE, minf(offset / 40.0, 0.7))
-		if offset == 0 and active:
-			ink = INK.lerp(WHITE, 1.0 - e)
-			ink.a = e
-		ink.a *= fade
-		var first := -half_view + ((row ^ half_view) & 1)
-		for column in range(first, half_view + 1, 2):
-			var j := (row >> 1) + ((column + (row & 1)) >> 1)
-			if j >= 0 and j <= row and (row & j) == j:
-				_grid_square(c, a, mid + column * half, y, ink)
+	for row in range(before + 1 if active else now + 1): # at most room / RULE90_DENSE rows
+		var age := (cut - row) * pitch
+		var ink := _rule90_tint(age)
+		if row == before:
+			ink = INK.lerp(ink, e) if active else INK
+		var y := floor_y - cell - age
+		var j := row
+		while true: # every bit-subset of row
+			c.draw_rect(Rect2(mid + (2 * j - row) * pitch * 0.5 - cell * 0.5, y, cell, cell), ink)
+			if j == 0:
+				break
+			j = (j - 1) & row
+	if not active:
+		return
+	var born := Color(fresh, smoothstep(0.0, 0.4, e))
+	var cancelled := Color(WHITE, 0.7 * smoothstep(0.0, 0.3, e) * (1.0 - e))
+	var parent := before
+	while true:
+		for side: int in [-1, 1]:
+			var column := 2 * parent - before + side
+			var target := (column + now) >> 1
+			var x := mid + (column - side * (1.0 - e)) * pitch * 0.5 - cell * 0.5
+			c.draw_rect(Rect2(x, floor_y - cell, cell, cell), born if (now & target) == target else cancelled)
+		if parent == 0:
+			break
+		parent = (parent - 1) & before
 
-# Lit cells in the centred crop. Far out the centre of Rule 90 is empty for long runs of rows.
-static func _rule90_lit(now: int, reach: int, half_view: int) -> int:
-	var lit := 0
-	for offset in range(reach + 1):
-		var row := now - offset
-		for column in range(-half_view + ((row ^ half_view) & 1), half_view + 1, 2):
-			var j := (row >> 1) + ((column + (row & 1)) >> 1)
-			if j >= 0 and j <= row and (row & j) == j:
-				lit += 1
-	return lit
+static func _rule90_floor(a: Rect2) -> float:
+	return roundf(a.end.y - GRID_PITCH + GRID_CELL)
 
-# Zoomed out: the whole pattern from row 0 to now, which is a Sierpinski triangle. The view spans the next power
-# of two rows; everything above the current row is drawn, and the current row itself is a gold line of lit cells.
-static func _rule90_whole(c: CanvasItem, now: int, _reach: int, e: float, active: bool, a: Rect2, base: float, mid: float) -> void:
-	var span := 1
-	while span <= now:
-		span <<= 1
-	var height := minf(base - a.position.y, a.size.x * 0.46)
-	var top := Vector2(mid, base - height)
-	var cut := float(now) - (1.0 - e if active else 0.0)
-	_sierpinski(c, top, height, float(span), cut / float(span), height / float(span), DIM)
-	var y := top.y + height * cut / float(span)
-	var ink := INK.lerp(WHITE, 1.0 - e) if active else INK
-	var half_row := height * cut / float(span)
-	var px := maxi(int(half_row * 2.0), 1)
-	for i in range(px + 1):
-		var j := roundi(float(i) / float(px) * now)
-		if (now & j) == j:
-			c.draw_rect(Rect2(mid - half_row + i - 0.5, y - 1.0, 1.5, 2.5), ink)
+# Row spacing that keeps rows 0..cut inside the area, with a margin above the apex and at the sides.
+static func _rule90_pitch(cut: float, a: Rect2) -> float:
+	var room := _rule90_floor(a) - a.position.y - 2.5 * GRID_PITCH
+	return minf(GRID_PITCH, minf(room, a.size.x - 2.0 * GRID_PITCH) / (cut + 1.0))
 
-# Filled self-similar triangle down to a few pixels, keeping only the part above the cut (a fraction of its height).
-static func _sierpinski(c: CanvasItem, apex: Vector2, h: float, rows: float, cut: float, _row_px: float, ink: Color) -> void:
+# Older rows cool toward the apex, where the balance sits in front of them.
+static func _rule90_tint(age: float) -> Color:
+	return DIM.lerp(OUTLINE, minf(age / (40.0 * GRID_PITCH), 0.5))
+
+# Lit cells of row n when single cells are too small to tell apart: each set bit of n splits the row in two, and
+# branches narrower than a pixel are drawn as one bar.
+static func _rule90_line(c: CanvasItem, n: int, bit: int, x: float, pitch: float, y: float, cell: float, ink: Color) -> void:
+	while bit >= 0 and (n >> bit) & 1 == 0:
+		bit -= 1
+	var spread := float(n & ((1 << (bit + 1)) - 1)) * pitch
+	if spread < 1.0:
+		c.draw_rect(Rect2(x - (spread + cell) * 0.5, y, spread + cell, cell), ink)
+		return
+	var half := float(1 << bit) * pitch * 0.5
+	_rule90_line(c, n, bit - 1, x - half, pitch, y, cell, ink)
+	_rule90_line(c, n, bit - 1, x + half, pitch, y, cell, ink)
+
+# Self-similar triangle of height h (as wide as it is tall), keeping the part above the cut (a fraction of h).
+static func _sierpinski(c: CanvasItem, apex: Vector2, h: float, cut: float, floor_y: float) -> void:
 	if cut <= 0.0:
 		return
-	if h < 3.0:
+	if h < RULE90_DENSE:
 		var keep := minf(cut, 1.0) * h
-		c.draw_colored_polygon(PackedVector2Array([apex, apex + Vector2(keep, keep), apex + Vector2(-keep, keep)]), ink)
+		if keep > 0.25:
+			var ink := _rule90_tint(floor_y - apex.y)
+			c.draw_primitive(PackedVector2Array([apex, apex + Vector2(keep * 0.5, keep), apex + Vector2(-keep * 0.5, keep)]), PackedColorArray([ink, ink, ink]), PackedVector2Array())
 		return
 	var half := h * 0.5
-	_sierpinski(c, apex, half, rows * 0.5, cut * 2.0, _row_px, ink)
+	_sierpinski(c, apex, half, cut * 2.0, floor_y)
 	if cut > 0.5:
-		_sierpinski(c, apex + Vector2(-half, half), half, rows * 0.5, cut * 2.0 - 1.0, _row_px, ink)
-		_sierpinski(c, apex + Vector2(half, half), half, rows * 0.5, cut * 2.0 - 1.0, _row_px, ink)
+		_sierpinski(c, apex + Vector2(-half * 0.5, half), half, cut * 2.0 - 1.0, floor_y)
+		_sierpinski(c, apex + Vector2(half * 0.5, half), half, cut * 2.0 - 1.0, floor_y)
 
 # Primes: the natural numbers in rows of twelve, newest row at the bottom. Primes are bright blocks and fall only
 # in four columns (1, 5, 7, 11); composites are small dim dots. A new prime also rings out, since it adds itself.
