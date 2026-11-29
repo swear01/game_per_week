@@ -9,7 +9,7 @@
 // macOS tile instead: 824/1024 rounded square, 185.4 corner radius, drop shadow.
 static void show_project_icon(void) {
     Dl_info info;
-    if (!dladdr((void *)show_project_icon, &info)) {
+    if (!dladdr((void *)show_project_icon, &info) || info.dli_fname == NULL) {
         return;
     }
     NSString *project = [[[NSString stringWithUTF8String:info.dli_fname]
