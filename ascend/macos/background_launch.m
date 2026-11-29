@@ -67,7 +67,8 @@ static void initialize(void *unused, GDExtensionInitializationLevel level) {
             fputs("Cannot restore normal Ascend window interaction.\n", stderr);
             exit(EXIT_FAILURE);
         }
-        show_project_icon();
+        // Godot sets the app icon later in startup, which replaces the Dock tile; draw once startup is done.
+        dispatch_async(dispatch_get_main_queue(), ^{ show_project_icon(); });
         for (NSWindow *window in NSApp.windows) {
             if (window.isVisible) {
                 [window orderBack:nil];
