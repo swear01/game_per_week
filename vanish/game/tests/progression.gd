@@ -64,7 +64,7 @@ func _initialize() -> void:
 	var skipped := run.stage + 2
 	var before_shortcut := run.balance_text()
 	run.advance()
-	passed = passed and before_shortcut.begins_with("1") or before_shortcut.begins_with("≥") or before_shortcut.contains("×10^")
+	passed = passed and before_shortcut.contains("×10^")
 	passed = passed and run.balance_text().contains("10^21")
 	passed = passed and run.stage == skipped and run.target() == Growth.budget(skipped)
 	passed = passed and run.display_value(0) == "3"
@@ -254,7 +254,7 @@ func check_last_increments() -> bool:
 				passed = passed and run.last_increment_text() == "8"
 				run.step = 1000000
 				passed = passed and run.last_increment_text() == "≥4"
-				passed = passed and run.balance_text().begins_with("3.1416") or run.balance_text().begins_with("≥3.1416")
+				passed = passed and (run.balance_text().begins_with("3.1416") or run.balance_text().begins_with("≥3.1416"))
 			"fib":
 				run.step = 10
 				passed = passed and run.last_increment_text() == "55"
@@ -362,6 +362,7 @@ func _jump_state(run: Run) -> Array:
 # Base-ten scale: the two reference magnitudes, tower floors, overflow and monotone bounds.
 func check_decimal_scale() -> bool:
 	var passed := true
+	passed = _expect(Scale.text(Scale.num(25000000.0)) == "2.5×10^7", "trim mantissa zeros") and passed
 	var square := Scale.text(Scale.exp2(Scale.num(pow(2.0, 62.0))))
 	var price := Scale.text(Scale.exp2(Scale.num(pow(2.0, 78.0))))
 	passed = _expect(square == "10^(1.38826×10^18)", "2^(2^62) reads %s" % square) and passed
@@ -375,7 +376,6 @@ func check_decimal_scale() -> bool:
 	for stage in stage_count:
 		run.jump_to_stage(stage)
 		run.advance()
-		var last := Scale.zero()
 		for point in [0, 1, 2, 78, 1000000, 1 << 62, Growth.INT_MAX]:
 			run.step = point
 			var shown := [run.balance_text(), run.compact_balance(), run.cost_text(), run.compact_cost(), run.last_increment_text()]
