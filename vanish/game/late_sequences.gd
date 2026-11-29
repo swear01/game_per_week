@@ -49,46 +49,66 @@ static func _seq_ink(age: float, a: float = 1.0) -> Color:
 	return Color(c, a)
 
 
-# --- 29 graham: each layer's count is the whole previous result -------------
-# F_n = a new top bar over four copies of F_(n-1). A tap shrinks the old whole
-# into one of the four slots; its copies slide out beside it.
-const GRAHAM_MS := 280.0
-const GRAHAM_W := 46.0
-const GRAHAM_TOP := 6.0
+# --- 29 graham: each layer's arrow count is the whole layer below ------------
+# A stack of bands, one per layer. A band is a row of up-chevrons (one per
+# arrow); its chevron count is three times the one below, so every chevron of
+# the layer below becomes three. A tap slides a new band in on top as the
+# stack scrolls down; the new chevrons spread out of their parents.
+const GRAHAM_MS := 320.0
+const GRAHAM_PITCH := 2.6
+const GRAHAM_ROW := 2.6
+const GRAHAM_ROWS := 4
+
+
+# View rect in diagram units (the diagram grid is only the centred 72x25 part).
+static func _view(p) -> Rect2:
+	return Rect2((p.bounds.position - p.origin) / p.unit, p.bounds.size / p.unit)
+
+
+# Displayed chevron count per row and rows of layer k.
+static func _graham_shape(k: int, per_row: int) -> Vector2i:
+	var m: int = 3 * int(pow(3.0, float(mini(k, 7))))
+	var rows: int = mini(ceili(float(m) / float(per_row)), GRAHAM_ROWS)
+	return Vector2i(mini(m, per_row), rows)
+
+
+static func _graham_h(k: int, per_row: int) -> float:
+	return float(_graham_shape(k, per_row).y) * GRAHAM_ROW + 1.8
+
+
+static func _graham_x(k: int, j: int, cx: float, per_row: int) -> Vector2:
+	var s: Vector2i = _graham_shape(k, per_row)
+	var m: int = mini(3 * int(pow(3.0, float(mini(k, 7)))), s.x * s.y)
+	var row: int = j / s.x
+	var cnt: int = mini(s.x, m - row * s.x)
+	return Vector2(cx + (float(j % s.x) - float(cnt - 1) * 0.5) * GRAHAM_PITCH, float(row) * GRAHAM_ROW)
 
 
 static func _graham(p, n: int, phase: float, _machine: Dictionary) -> void:
-	if n <= 0:
-		_graham_fig(p, 0, 36.0, GRAHAM_TOP, GRAHAM_W, 1.0, 0.0)
-		return
-	var e: float = clampf(phase, 0.0, 1.0)
-	for i: int in range(4):
-		var sx: float = (float(i) - 1.5) * 0.25 * GRAHAM_W
-		_graham_fig(p, n - 1, 36.0 + sx * e, GRAHAM_TOP + 4.4 * e, lerpf(GRAHAM_W, 0.23 * GRAHAM_W, e), lerpf(1.0, 0.6, e), e)
-	_graham_bar(p, 36.0, GRAHAM_TOP, GRAHAM_W, 3.0 * e, mini(n + 1, 12), _seq_ink(0.0))
-
-
-static func _graham_fig(p, d: int, cx: float, top: float, w: float, vs: float, age: float) -> void:
-	if w < 1.3:
-		p.box(cx - w * 0.5, top, w, maxf(0.5, 3.0 * vs), _seq_ink(age + 1.0))
-		return
-	_graham_bar(p, cx, top, w, 3.0 * vs, mini(d + 1, 12), _seq_ink(age))
-	if d <= 0:
-		return
-	for i: int in range(4):
-		_graham_fig(p, d - 1, cx + (float(i) - 1.5) * w * 0.25, top + 4.4 * vs, w * 0.23, vs * 0.6, age + 1.0)
-
-
-static func _graham_bar(p, cx: float, top: float, w: float, h: float, cells: int, ink: Color) -> void:
-	if h < 0.05:
-		return
-	var gap: float = minf(0.3, w * 0.02)
-	var cw: float = (w - gap * float(cells - 1)) / float(cells)
-	if cells == 1 or cw < 0.4:
-		p.box(cx - w * 0.5, top, w, h, ink)
-		return
-	for i: int in range(cells):
-		p.box(cx - w * 0.5 + float(i) * (cw + gap), top, cw, h, ink)
+	var e: float = 1.0 if n <= 0 else clampf(phase, 0.0, 1.0)
+	var v: Rect2 = _view(p)
+	var cx: float = v.get_center().x
+	var per_row: int = maxi(1, int(v.size.x * 0.94 / GRAHAM_PITCH))
+	var y: float = v.position.y + 3.0 - _graham_h(n, per_row) * (1.0 - e)
+	for k: int in range(n, -1, -1):
+		if y > v.end.y:
+			break
+		var s: Vector2i = _graham_shape(k, per_row)
+		var m: int = mini(3 * int(pow(3.0, float(mini(k, 7)))), s.x * s.y)
+		var fresh: bool = k == n and n > 0
+		var age: float = 0.0 if k == n else float(n - k) - (1.0 - e)
+		var ink: Color = _seq_ink(age, e if fresh else 1.0)
+		for j: int in range(m):
+			var at: Vector2 = _graham_x(k, j, cx, per_row)
+			var x: float = at.x
+			if fresh:
+				x = lerpf(_graham_x(k - 1, mini(j / 3, per_row * GRAHAM_ROWS - 1), cx, per_row).x, x, e)
+			var top: float = y + at.y
+			if top > v.end.y or top < v.position.y - GRAHAM_ROW:
+				continue
+			p.stroke(Vector2(x - 0.95, top + 1.8), Vector2(x, top), ink)
+			p.stroke(Vector2(x, top), Vector2(x + 0.95, top + 1.8), ink)
+		y += _graham_h(k - 1, per_row) if k > 0 else 0.0
 
 
 # --- 30 conway: three petals, each a whole copy of the last figure ----------
@@ -122,48 +142,52 @@ static func _conway_fig(p, d: int, c: Vector2, s: float, age: float) -> void:
 	p.dot(c.x, c.y, _seq_ink(age), r)
 
 
-# --- 31 bowers: arrays nested one dimension deeper ---------------------------
-# B_n = three B_(n-1) side by side, alternating along x and y, so the
-# figure is a 3x3x3... dust. A tap folds the old whole into the middle cell.
-const BOWERS_MS := 300.0
-const BOWERS_RECT := Rect2(14.0, 5.0, 44.0, 15.0)
+# --- 31 bowers: arrays inside arrays ------------------------------------------
+# An array is a container of three slots; the middle slot holds the next array,
+# and the axis alternates with each level (one more dimension). The camera
+# stays on the newest array: a tap zooms in and the old whole becomes the
+# surrounding container, its two plain entries flanking the new level.
+const BOWERS_MS := 340.0
+const BOWERS_SLOT := 0.8 / 3.0
+const BOWERS_CROSS := 0.9
+const BOWERS_DEPTH := 7
 
 
 static func _bowers(p, n: int, phase: float, _machine: Dictionary) -> void:
-	if n <= 0:
-		_bowers_fig(p, 0, BOWERS_RECT, 0.0)
-		return
-	var e: float = clampf(phase, 0.0, 1.0)
-	var slots: Array[Rect2] = _bowers_slots(n, BOWERS_RECT)
-	for i: int in [0, 2, 1]:
-		_bowers_fig(p, n - 1, _bowers_lerp(BOWERS_RECT, slots[i], e), e if i == 1 else 0.0)
-
-
-static func _bowers_lerp(a: Rect2, b: Rect2, t: float) -> Rect2:
-	return Rect2(a.position.lerp(b.position, t), a.size.lerp(b.size, t))
-
-
-static func _bowers_slots(d: int, r: Rect2) -> Array[Rect2]:
-	var out: Array[Rect2] = []
-	for i: int in range(3):
-		if d % 2 == 1:
-			var g: float = r.size.x * 0.06
-			var cw: float = (r.size.x - 2.0 * g) / 3.0
-			out.append(Rect2(r.position.x + float(i) * (cw + g), r.position.y, cw, r.size.y))
-		else:
-			var g2: float = r.size.y * 0.08
-			var ch: float = (r.size.y - 2.0 * g2) / 3.0
-			out.append(Rect2(r.position.x, r.position.y + float(i) * (ch + g2), r.size.x, ch))
-	return out
-
-
-static func _bowers_fig(p, d: int, r: Rect2, age: float) -> void:
-	if d <= 0 or minf(r.size.x, r.size.y) < 0.9:
-		p.box(r.position.x, r.position.y, r.size.x, r.size.y, _seq_ink(age))
-		return
-	var slots: Array[Rect2] = _bowers_slots(d, r)
-	for i: int in range(3):
-		_bowers_fig(p, d - 1, slots[i], age + (1.0 if i == 1 else 0.0))
+	var e: float = 1.0 if n <= 0 else clampf(phase, 0.0, 1.0)
+	var v: Rect2 = _view(p)
+	var c: Vector2 = v.get_center()
+	var top: Vector2 = Vector2(v.size.x * 0.13, v.size.y * 0.2)
+	var j0: int = maxi(0, n - BOWERS_DEPTH)
+	# Level sizes with the newest array at `top`; outer levels widen along their own axis.
+	var t: Array[Vector2] = []
+	t.resize(n + 1)
+	t[n] = top
+	for j: int in range(n - 1, j0 - 1, -1):
+		t[j] = t[j + 1] / Vector2(BOWERS_CROSS, BOWERS_CROSS)
+		t[j][j % 2] = t[j + 1][j % 2] / BOWERS_SLOT
+	# A tap starts with level n-1 filling the view slot and zooms to level n.
+	var back: Vector2 = Vector2.ONE
+	if n > 0:
+		back = Vector2(pow(top.x / t[n - 1].x, 1.0 - e), pow(top.y / t[n - 1].y, 1.0 - e))
+	for j: int in range(j0, n + 1):
+		var s: Vector2 = t[j] * back
+		var a: int = j % 2
+		p.box(c.x - s.x * 0.5, c.y - s.y * 0.5, s.x, s.y, SHADE.darkened(0.25 * float(j % 2)))
+		var age: float = 0.0 if j == n else float(n - j) - (1.0 - e)
+		var ink: Color = _seq_ink(age)
+		var em: float = e if (j == n and n > 0) else 1.0
+		var step: float = s[a] * (BOWERS_SLOT + 0.05) * em
+		for i: int in [-1, 1]:
+			var cs: Vector2 = Vector2(s.x, s.y) * BOWERS_CROSS
+			cs[a] = s[a] * BOWERS_SLOT * em
+			var o: Vector2 = c
+			o[a] += float(i) * step
+			p.box(o.x - cs.x * 0.5, o.y - cs.y * 0.5, cs.x, cs.y, ink)
+		if j == n:
+			var mid: Vector2 = s * BOWERS_CROSS
+			mid[a] = lerpf(s[a], s[a] * BOWERS_SLOT, em)
+			p.box(c.x - mid.x * 0.5, c.y - mid.y * 0.5, mid.x, mid.y, _seq_ink(0.0))
 
 
 # --- 32 fast_goodstein: the hereditary base-2 tree of the seed ---------------
