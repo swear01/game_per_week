@@ -13,8 +13,6 @@ const Late = preload("res://late_power_motion.gd")
 const LateSequences = preload("res://late_sequences.gd")
 
 const TAP_MS := 130.0
-# Both reciprocal sums use the same fixed linear scale at a given viewport size.
-const STACK_UNITS := 12.0
 
 var stack_headroom := 0.0 # Space from the diagram to the top of the play screen.
 var grid_side_room := 0.0
@@ -61,12 +59,20 @@ func _tap_ms() -> float:
 	if series >= 29:
 		return LateSequences.tap_ms(Growth.key(series))
 	match Growth.key(series):
+		"pi": return 360.0
+		"harmonic", "inverse_sqrt": return 260.0
 		"sandpile": return 360.0
-		"partitions", "fib": return 300.0
-		"lattice_circle", "graphs": return 230.0
+		"partitions": return 300.0
+		"fib": return 380.0
+		"double", "graphs": return 300.0
+		"pi_digits": return 220.0
+		"factorial": return 340.0
+		"lattice_circle": return 230.0
+		"golomb", "wave", "log_add", "rule90": return 280.0
 		"triangular":
-			if Early._tri(Early._tri_root(step)) == step:
-				return 200.0
+			return 440.0 if Early._tri(Early._tri_root(step)) == step else 260.0
+		"primes":
+			return 400.0 if Early._prime(step) else 260.0
 	return TAP_MS
 
 func _area() -> Rect2:
@@ -101,64 +107,98 @@ func _shape(count: int, now: int, before: int, e: float) -> void:
 		_draw_stack(now, before, e, count == 2)
 	elif count < 14:
 		var key := Growth.key(count)
-		if key in ["triangular", "rule90"]:
+		if key in ["triangular", "rule90", "log_add", "primes", "golomb"]:
 			var viewport_top := -stack_headroom
 			area = Rect2(-grid_side_room, viewport_top, size.x + 2.0 * grid_side_room, area.end.y - viewport_top)
 		Early.draw(self, key, now, before, e, area)
 	else:
 		Large.draw(self, Growth.key(count), now, e, area)
 
+# Curvature microscope: the view is pinned to the top vertex of the circle and
+# magnified by X sideways and X² vertically, which maps a circle's parabolic
+# neighbourhood onto itself. The polygon gap therefore stays visible while the
+# edges stay a readable length. Magnification grows 1.7× per tap, then locks to
+# the exact self-similar 2× so the gap stops shrinking.
+const PI_ZOOM := 1.7
+const PI_LOCK := 5.0
+
+func _pi_zoom(m: float) -> float:
+	var t := maxf(m - 1.0, 0.0)
+	return pow(PI_ZOOM, minf(t, PI_LOCK)) * pow(2.0, maxf(t - PI_LOCK, 0.0))
+
+func _pi_point(origin: Vector2, radius: float, zoom: float, phi: float) -> Vector2:
+	var s := sin(phi * 0.5)
+	return origin + Vector2(zoom * radius * sin(phi), zoom * zoom * radius * 2.0 * s * s)
+
 func _draw_circle(now: int, before: int, e: float) -> void:
 	var area := _area()
-	var middle := area.get_center()
 	var radius := minf(area.size.x * 0.36, area.size.y * 0.46)
-	draw_arc(middle, radius, 0.0, TAU, 128, OUTLINE, 1.2, true)
-	var sides := 2 << mini(now, 12)
-	var old_half_angle := TAU / sides
-	# Once even the parent chord departs from the circle by less than a
-	# fraction of a pixel, its bisection has no perceptible motion here.
-	if radius * (1.0 - cos(old_half_angle)) < 0.20:
-		draw_arc(middle, radius, 0.0, TAU, 160, INK, 2.2, true)
-	else:
-		var outline := PackedVector2Array()
-		for i in range(sides + 1):
-			outline.append(middle + Vector2.from_angle(TAU * i / sides) * radius)
-		if before < now:
-			for i in range(1, sides, 2):
-				outline[i] = ((outline[i - 1] + outline[i + 1]) * 0.5).lerp(outline[i], e)
-		draw_polyline(outline, INK, 2.2, true)
-		if sides <= 8:
-			for i in sides:
-				draw_circle(outline[i], 2.8, WHITE, true, -1.0, true)
-	draw_circle(middle, 1.4, DIM, true, -1.0, true)
+	var origin := Vector2(area.get_center().x, area.get_center().y - radius)
+	var n := mini(now, 30)
+	var animating := before < now and now <= 30 and e < 1.0
+	var zoom := _pi_zoom(n - 1.0 + e if animating else float(n))
+	var sides := 2 << n
+	var step_angle := TAU / sides
+	var limit_x := minf(1.0, area.size.x / (2.0 * zoom * radius))
+	var limit_y := minf(1.0, sqrt(maxf(size.y - origin.y, 1.0) / (2.0 * zoom * zoom * radius)))
+	var phi_max := PI if zoom * radius <= area.size.x * 0.5 else asin(limit_x)
+	phi_max = minf(phi_max, 2.0 * asin(limit_y))
+	var arc := PackedVector2Array()
+	for j in range(-64, 65):
+		arc.append(_pi_point(origin, radius, zoom, phi_max * j / 64.0))
+	draw_polyline(arc, OUTLINE, 1.2, true)
+	var imax := mini(floori(phi_max / step_angle) + 1, sides / 2)
+	imax = mini(imax, 90)
+	var older := PackedVector2Array()
+	var newer := PackedVector2Array()
+	for i in range(-imax, imax + 1):
+		var p: Vector2 = _pi_point(origin, radius, zoom, step_angle * i)
+		if i % 2 != 0 and animating:
+			var mid: Vector2 = (_pi_point(origin, radius, zoom, step_angle * (i - 1)) + _pi_point(origin, radius, zoom, step_angle * (i + 1))) * 0.5
+			p = mid.lerp(p, e)
+		if i % 2 == 0:
+			older.append(p)
+		newer.append(p)
+	if older.size() > 1 and n > 0:
+		draw_polyline(older, DIM, 1.4, true)
+	draw_polyline(newer, INK, 2.2, true)
+	for i in range(-imax, imax + 1):
+		draw_circle(newer[i + imax], 3.0 if i % 2 != 0 else 2.0, WHITE if i % 2 != 0 else DIM, true, -1.0, true)
 
-# The bottom and scale are independent of the number of taps. Grow the actual
-# tip of the sum; once it leaves this view, the existing layers stay put.
+# Fixed slab size: slab k is unit/k (or unit/√k) thick, stacked on a fixed base
+# and let to grow upward without bound. Slabs thinner than a pixel merge into
+# one band; the tip glows on each tap.
 func _draw_stack(now: int, before: int, e: float, root: bool) -> void:
 	if now == 0:
 		return
-	var area := _area()
-	var unit := (base_y - area.position.y) / STACK_UNITS
-	var increment := 1.0 / (sqrt(float(now)) if root else float(now))
-	var progress := e if before < now else 1.0
-	var total := _sum(now, root) - increment * (1.0 - progress)
+	var unit := clampf(size.y * 0.16, 14.0, 40.0)
+	var top := -stack_headroom
 	var width := _stack_width()
 	var x := center - width / 2
-	var top := -stack_headroom
-	var height := minf(total * unit, base_y - top)
-	if height > 0.0:
-		draw_rect(Rect2(x, base_y - height, width, height), DIM)
-		var previous_height := (total - increment * progress) * unit
-		if height - previous_height >= 1.0:
-			draw_rect(Rect2(x, base_y - height, width, height - previous_height), INK)
+	var animating := before < now and e < 1.0
+	var done := now - 1 if animating else now
 	var y := float(base_y)
-	var complete := now - 1 if before < now and e < 1.0 else now
-	for k in range(1, complete + 1):
-		var thickness := unit / (sqrt(float(k)) if root else float(k))
-		y -= thickness
-		if thickness < 2.0 or y <= top:
+	var k := 1
+	while k <= done and y > top:
+		var t := unit / (sqrt(float(k)) if root else float(k))
+		if t < 1.0:
 			break
-		draw_line(Vector2(x, y), Vector2(x + width, y), INK, 1.0)
+		var c := DIM.lerp(INK, clampf(1.0 - float(done - k) / 12.0, 0.0, 1.0))
+		if k % 2 == 0:
+			c = c.darkened(0.12)
+		y -= t
+		draw_rect(Rect2(x, y, width, t - (1.0 if t >= 4.0 else 0.0)), c)
+		k += 1
+	if k <= done and y > top:
+		var band := unit * (_sum(done, root) - _sum(k - 1, root))
+		y -= band
+		draw_rect(Rect2(x, y, width, band), DIM.lerp(INK, 0.35))
+	if animating:
+		var grown := unit / (sqrt(float(now)) if root else float(now)) * e
+		y -= grown
+		draw_rect(Rect2(x, y, width, grown), WHITE.lerp(INK, e))
+	var flare := (1.0 - e) * width * 0.35
+	draw_line(Vector2(x - flare, y), Vector2(x + width + flare, y), INK.lerp(WHITE, 1.0 - e), 1.5)
 
 # Only for screen geometry: integrate the tail at cell midpoints. Work is
 # bounded even if a player spends the entire session in one series.

@@ -430,7 +430,7 @@ func _refresh() -> void:
 		_set_finish_reveal(0.0)
 	journey.progress = journey.BEFORE_FINISH * (run.stage + progress_fraction) / Growth.count()
 	_move_wash(journey.progress, ready)
-	tower.clip_contents = Growth.key(run.stage) not in ["harmonic", "inverse_sqrt", "triangular", "rule90"]
+	tower.clip_contents = Growth.key(run.stage) not in ["harmonic", "inverse_sqrt", "golomb", "log_add", "triangular", "rule90", "primes"]
 	tower.show_progress(run.stage, run.step, target)
 	_fit_text()
 	_show_focus()

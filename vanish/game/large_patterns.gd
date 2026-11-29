@@ -9,8 +9,6 @@ const GRAY := Color("#8a8678")
 const EDGE := Color("#625744")
 const SHADE := Color("#383125")
 const GRID := Vector2(72, 25)
-const FIB_PITCH := 2.55
-const BB4 := ["1RB", "1LB", "1LA", "0LC", "1RZ", "1LD", "1RD", "0RA"]
 
 
 class Diagram:
@@ -87,158 +85,275 @@ static func draw(canvas: Control, key: String, step: int, phase: float, area: Re
 		"triple", "quadruple", "quintuple", "sextuple", "variable_arrows":
 			Late.draw(p, key, n, ease)
 		"graham", "conway", "bowers", "fast_goodstein", "tree", "sscg", "busy_beaver", "beeping_beaver", "oracle_beaver", "rayo":
-			var machine := _busy_tape(n) if key == "busy_beaver" and n <= 107 else {}
-			LateSequences.draw(p, key, n, ease, machine)
+			LateSequences.draw(p, key, n, ease, {})
 		_:
 			return
 
 
-static func _fibonacci(p: Diagram, n: int, phase: float) -> void:
-	var source := Vector2(7, 5.5)
-	var result := Vector2(34, 11)
-	if n > 5:
-		# Keep the same total width when literal cells no longer fit. The
-		# ratio follows r → 1/(1+r) and stabilizes at screen precision.
-		var ratio := 1.0
-		for i in range(1, mini(n, 40)):
-			ratio = 1.0 / (1.0 + ratio)
-		var total_width := 13.0 * FIB_PITCH
-		var base_width := total_width / (1.0 + ratio)
-		var added_width := total_width - base_width
-		p.box(source.x, source.y, added_width, 2.5, EDGE)
-		p.box(result.x, result.y, base_width, 2.5, GRAY)
-		p.box(result.x + base_width, result.y, added_width, 2.5, GOLD)
-		return
-
-	var earlier := 1
-	var current := 1
-	for i in range(n - 1):
-		var next := earlier + current
-		earlier = current
-		current = next
-	_fib_tiles(p, source, earlier, EDGE)
-	_fib_tiles(p, result, current, GRAY)
-	if n == 0:
-		_fib_tiles(p, source, earlier, GOLD)
-		return
-
-	# Leave the current term in place. Its new neighbors are the earlier term,
-	# which slides above the row and joins it at the open end.
-	var end := result + Vector2(current * FIB_PITCH, 0)
-	var slide := minf(phase / 0.75, 1)
-	var drop := clampf((phase - 0.55) / 0.45, 0, 1)
-	var moving := Vector2(lerpf(source.x, end.x, slide), lerpf(source.y, end.y, drop))
-	_fib_tiles(p, moving, earlier, GOLD)
+# Older material fades from gold through gray to edge.
+static func _age_ink(age: float) -> Color:
+	if age <= 0.0:
+		return GOLD
+	if age < 4.0:
+		return GOLD.lerp(GRAY, age / 4.0)
+	return GRAY.lerp(EDGE, minf((age - 4.0) / 8.0, 1.0))
 
 
-static func _fib_tiles(p: Diagram, at: Vector2, amount: int, ink: Color) -> void:
-	for i in range(amount):
-		p.box(at.x + i * FIB_PITCH, at.y, FIB_PITCH - 0.55, 2.5, ink)
+static func _fill(p: Diagram, r: Rect2, ink: Color) -> void:
+	var visible := p.bounds.intersection(r)
+	if visible.has_area():
+		p.canvas.draw_rect(visible, ink)
 
 
-static func _double(p: Diagram, n: int, phase: float) -> void:
-	if n == 0:
-		_pile(p, 33, 15, 1, GOLD)
-		return
-	var prior := 1 << mini(n - 1, 2)
-	_pile(p, 20, 17, prior, GRAY)
-	p.arrow(33, 11, 9)
-	_pile(p, 49, 18, prior, GRAY)
-	var arrive := lerpf(51.0, 58.0, phase) if n <= 3 else 58.0
-	_pile(p, arrive, 18, prior, GOLD)
+# Line clipped to the diagram area (Liang-Barsky).
+static func _seg(p: Diagram, a: Vector2, b: Vector2, ink: Color, width: float) -> void:
+	var r := p.bounds
+	var d := b - a
+	var t0 := 0.0
+	var t1 := 1.0
+	for side in range(4):
+		var dp: float = [-d.x, d.x, -d.y, d.y][side]
+		var dq: float = [a.x - r.position.x, r.end.x - a.x, a.y - r.position.y, r.end.y - a.y][side]
+		if is_zero_approx(dp):
+			if dq < 0.0:
+				return
+		elif dp < 0.0:
+			t0 = maxf(t0, dq / dp)
+		else:
+			t1 = minf(t1, dq / dp)
+	if t0 < t1:
+		p.canvas.draw_line(a + d * t0, a + d * t1, ink, width, true)
 
 
-static func _pile(p: Diagram, x: float, floor_y: float, amount: int, ink: Color) -> void:
-	for i in range(amount):
-		p.box(x, floor_y - (i + 1) * 2, 5, 1, ink)
-
-
-static func _pi(p: Diagram, n: int, phase: float) -> void:
-	var known := Growth.PI_DIGITS.length()
-	if n >= known + 6:
-		# Keep the known prefix separate from the new, uncomputed place.
-		for i in range(3):
-			_digit_slot(p, 12 + i * 8, i, false, 1.0)
-		_digit_slot(p, 53, -1, true, 1.0)
-		return
-	var count := mini(n, 6) + 1
-	for slot in count:
-		var active := slot == count - 1
-		var index := n - count + 1 + slot
-		var rise := phase if active and n > 0 and n < known else 1.0
-		_digit_slot(p, 8 + slot * 8, index, active, rise)
-
-
-static func _digit_slot(p: Diagram, x: float, index: int, active: bool, rise: float) -> void:
-	if index < 0 or index >= Growth.PI_DIGITS.length():
-		# Unknown place: a lone dot above the baseline; a known 0 is a bar sitting on it.
-		p.dot(x + 3.5, 12, GOLD, 1.8)
-		return
-	# Height encodes its digit; a known zero is the shortest bar.
-	var digit := int(Growth.PI_DIGITS[index])
-	var height := (1.0 + digit * 1.25) * rise
-	p.box(x + 1.5, 19 - height, 4, height, GOLD if active else GRAY)
-
-
-static func _insert(p: Diagram, n: int, phase: float) -> void:
-	if n == 0:
-		p.box(31, 13, 5, 3, GRAY)
-		p.box(38, 13, 5, 3, GRAY)
-		return
-	var slots := mini(n, 5) + 2
-	var selected := slots - 1
-	for i in range(slots):
-		var x := 9 + i * 8
-		if i < slots - 1:
-			p.box(x + 2, 16, 5, 3, GRAY)
-		p.box(x, 17, 1, 2, GOLD if i == selected else EDGE)
-	var y := lerpf(4.0, 12.0, phase) if n <= 5 else 12.0
-	p.box(8 + selected * 8, y, 2, 3, GOLD)
-
-
-static func _graph_choices(p: Diagram, n: int, phase: float) -> void:
-	var points := [
-		Vector2(19, 12), Vector2(28, 7), Vector2(28, 18),
-		Vector2(21, 4), Vector2(21, 21), Vector2(37, 14),
-	]
-	var limit := mini(n, points.size() - 1) + 1
-	var destination := Vector2(57, 12)
-	var progress := phase if n > 0 and n < points.size() else 1.0
-	for i in range(limit):
-		for j in range(i):
-			p.stroke(points[j], points[i], SHADE)
-	for i in range(limit):
-		# A dash marks an available edge to the new point, not a chosen edge.
-		var from_new: Vector2 = points[i] - destination
-		var direction := from_new.normalized()
-		var length := (from_new.length() - 3.0) * progress
-		var start := 2.5
-		while start + 0.6 < length:
-			p.stroke(destination + direction * start, destination + direction * minf(start + 2.0, length), GOLD)
-			start += 4.0
-		p.dot(points[i].x, points[i].y, GRAY, 1.4)
-	p.dot(destination.x, destination.y, GOLD, lerpf(1.4, 2.0, progress))
-
-
-static func _busy_tape(steps: int) -> Dictionary:
-	# Only the proven 107-step trace is simulated.
-	var tape := {}
-	var head := 0
-	var state := 0
-	var prior_head := 0
-	var prior_state := 0
-	var prior_value := 0
-	for i in range(mini(steps, 107)):
-		prior_head = head
-		prior_state = state
-		prior_value = int(tape.get(head, 0))
-		var instruction: String = BB4[state * 2 + prior_value]
-		tape[head] = int(instruction[0])
-		head += 1 if instruction[1] == "R" else -1
-		state = "ABCD".find(instruction[2])
-		if state < 0:
+# Fibonacci: a golden spiral of squares. Each tap glues a square (side = sum of the
+# last two) onto the long side, and the camera zooms out by phi while turning 90
+# degrees, so the newest square always lands on the same side of the screen.
+static func _fibonacci(p: Diagram, n: int, e: float) -> void:
+	var m := n + 2
+	var q := PackedFloat64Array() # q[k] = F(k-1) / F(k)
+	q.resize(64)
+	var f0 := 0.0
+	var f1 := 1.0
+	for k in range(2, 64):
+		var f2 := f0 + f1
+		q[k] = f1 / f2
+		f0 = f1
+		f1 = f2
+	var qm := q[mini(m, 63)]
+	var portrait := p.bounds.size.x < p.bounds.size.y
+	var theta := (PI * 0.5 if portrait else 0.0) - PI * 0.5 * (1.0 - e)
+	var length := qm + e
+	var bw := length * absf(cos(theta)) + absf(sin(theta))
+	var bh := length * absf(sin(theta)) + absf(cos(theta))
+	var scale := minf(0.92 * p.bounds.size.x / bw, 0.92 * p.bounds.size.y / bh)
+	var centre := p.bounds.get_center()
+	var mid := Vector2(length * 0.5, 0.5)
+	var origin := Vector2.ZERO
+	var u := Vector2.RIGHT
+	var v := Vector2.DOWN
+	var s := 1.0
+	for k in range(m, 0, -1):
+		if s * scale < 0.6:
 			break
-	return {
-		"tape": tape, "head": head, "state": state,
-		"prior_head": prior_head, "prior_state": prior_state, "prior_value": prior_value,
-	}
+		var qk := q[mini(k, 63)]
+		var ctr := origin + u * (s * qk)
+		var grow := e if k == m else 1.0
+		var age := float(m - k) - 1.0 + e
+		var inset := 1.2 / scale if s * scale > 5.0 else 0.0
+		var w := s * grow
+		if w > 2.0 * inset:
+			var corners := PackedVector2Array()
+			for c in [Vector2(inset, inset), Vector2(w - inset, inset), Vector2(w - inset, s - inset), Vector2(inset, s - inset)]:
+				var at: Vector2 = ctr + u * c.x + v * c.y
+				corners.append(centre + (at - mid).rotated(theta) * scale)
+			p.canvas.draw_colored_polygon(corners, _age_ink(age).lerp(SHADE, 0.6))
+		var arc := PackedVector2Array()
+		var steps := clampi(int(s * scale * 0.4), 4, 18)
+		var end_angle := acos(clampf(grow, 0.0, 1.0))
+		for i in range(steps + 1):
+			var angle := lerpf(PI * 0.5, end_angle, float(i) / steps)
+			var at := ctr + (u * cos(angle) + v * sin(angle)) * s
+			arc.append(centre + (at - mid).rotated(theta) * scale)
+		p.canvas.draw_polyline(arc, _age_ink(age), 1.4 + (1.6 if age < 1.0 else 0.0), true)
+		origin = ctr
+		var turned := v
+		v = -u
+		u = turned
+		s *= qk
+
+
+# Doubling: the whole is two copies of the previous whole, split alternately sideways
+# and downward. The view keeps the whole filling the area, so each tap the old whole
+# shrinks into one half and a gold copy slides in beside it. Only the newest levels of
+# the split tree are drawn as cells; cell colour is the tap that created it.
+const DOUBLE_DEPTH := 6
+
+static func _double(p: Diagram, n: int, e: float) -> void:
+	var area := p.bounds
+	if n == 0:
+		var seed_px := clampf(minf(area.size.x, area.size.y) / 6.0, 8.0, 36.0)
+		_fill(p, Rect2(area.get_center() - Vector2.ONE * seed_px * 0.5, Vector2.ONE * seed_px), GOLD)
+		return
+	var sideways := n % 2 == 1
+	var old := Vector2(2.0 if (n - 1) % 2 == 1 else 1.0, 1.0)
+	var extent := Vector2(old.x * (1.0 + e), old.y) if sideways else Vector2(old.x, old.y * (1.0 + e))
+	var f := minf(0.94 * area.size.x / extent.x, 0.94 * area.size.y / extent.y)
+	var top_left := area.get_center() - extent * f * 0.5
+	var size := old * f
+	var shift := (Vector2(old.x, 0.0) if sideways else Vector2(0.0, old.y)) * f * e
+	_double_node(p, Rect2(top_left, size), n - 1, 0, -1, -1, e, 1.0)
+	_double_node(p, Rect2(top_left + shift, size), n - 1, 0, 0, -1, 0.0, e)
+
+
+# r1 and r2: depths of the first two right (copy) turns on the way down, or -1.
+static func _double_node(p: Diagram, r: Rect2, k: int, d: int, r1: int, r2: int, shift: float, alpha: float) -> void:
+	if k == 0 or d >= DOUBLE_DEPTH or minf(r.size.x, r.size.y) < 3.0:
+		var a1 := float(r1 if r1 >= 0 else DOUBLE_DEPTH) + shift
+		var a2 := float(r2 if r2 >= 0 else DOUBLE_DEPTH) + shift
+		var ink := _age_ink(a1).lerp(_age_ink(a2), 0.5)
+		ink.a = alpha
+		var inset := 1.0 if minf(r.size.x, r.size.y) >= 5.0 else 0.0
+		_fill(p, r.grow(-inset), ink)
+		return
+	var half := Vector2(r.size.x * 0.5, r.size.y) if k % 2 == 1 else Vector2(r.size.x, r.size.y * 0.5)
+	var step := Vector2(half.x, 0.0) if k % 2 == 1 else Vector2(0.0, half.y)
+	_double_node(p, Rect2(r.position, half), k - 1, d + 1, r1, r2, shift, alpha)
+	var a := d if r1 < 0 else r1
+	var b := r2 if r1 < 0 else (d if r2 < 0 else r2)
+	_double_node(p, Rect2(r.position + step, half), k - 1, d + 1, a, b, shift, alpha)
+
+
+# π digits: every digit is a unit step in direction digit * 36 degrees. The walk
+# keeps all earlier digits, and the camera pulls back as it wanders.
+static func _pi(p: Diagram, n: int, e: float) -> void:
+	var digits := Growth.PI_DIGITS
+	var known := digits.length()
+	var steps := mini(n, 4000)
+	var pts := PackedVector2Array([Vector2.ZERO])
+	var at := Vector2.ZERO
+	for i in range(1, steps + 1):
+		at += Vector2.from_angle(int(digits[i % known]) * TAU / 10.0)
+		pts.append(at)
+	var animating := steps > 0 and n <= 4000
+	if animating:
+		pts[steps] = pts[steps - 1].lerp(pts[steps], e)
+	var lo := pts[0]
+	var hi := pts[0]
+	for pt in pts:
+		lo = lo.min(pt)
+		hi = hi.max(pt)
+	var area := p.bounds
+	var span := (hi - lo).max(Vector2.ONE * 0.001)
+	var step_px := minf(clampf(minf(area.size.x, area.size.y) / 4.0, 10.0, 40.0), minf(0.9 * area.size.x / span.x, 0.9 * area.size.y / span.y))
+	var mid := (lo + hi) * 0.5
+	var screen := PackedVector2Array()
+	var inks := PackedColorArray()
+	for j in range(pts.size()):
+		screen.append(area.get_center() + (pts[j] - mid) * step_px)
+		inks.append(_age_ink(float(steps - j) - 1.0 + e))
+	if screen.size() > 1:
+		p.canvas.draw_polyline_colors(screen, inks, 1.6, true)
+		p.canvas.draw_line(screen[screen.size() - 2], screen[screen.size() - 1], GOLD, 3.0, true)
+	p.canvas.draw_circle(screen[0], 2.0, EDGE, true, -1.0, true)
+	var head := screen[screen.size() - 1]
+	if e < 1.0 and animating:
+		p.canvas.draw_arc(head, 4.0 + 14.0 * e, 0.0, TAU, 24, Color(GOLD, 1.0 - e), 1.5, true)
+	p.canvas.draw_circle(head, 3.6, GOLD, true, -1.0, true)
+
+
+# Factorial: a nested fan. The newest object can go in any of its slots, so the top
+# fan has one spoke per slot; each spoke ends in a small copy of the previous whole.
+# A tap makes the old whole one spoke-tip of a new, larger fan and grows copies at
+# the other tips.
+static func _insert(p: Diagram, n: int, e: float) -> void:
+	var c := p.bounds.get_center()
+	var radius := 0.46 * minf(p.bounds.size.x, p.bounds.size.y)
+	var m := n + 2
+	var dirs := func(i: int, cnt: int) -> Vector2:
+		return Vector2.from_angle(TAU * i / cnt - PI * 0.5)
+	var cnt := mini(m, 40)
+	var s := minf(0.34, 3.0 / cnt)
+	# Old whole: its centre moves out along spoke 0 while it shrinks to tip size.
+	var old_scale := lerpf(1.0, s, e)
+	_fan(p, c + dirs.call(0, cnt) * radius * e, radius * old_scale, m - 1, 1, e, 1.0)
+	for i in range(cnt):
+		var tip: Vector2 = c + dirs.call(i, cnt) * radius * e
+		_seg(p, c, tip, _age_ink(0.0), 2.0)
+		if i > 0:
+			_fan(p, tip, radius * s * e, m - 1, 1, 0.0, e)
+	p.canvas.draw_circle(c, 3.0, GOLD, true, -1.0, true)
+
+
+# A fan of m spokes around c with spoke length radius; each tip carries a fan of m-1.
+static func _fan(p: Diagram, c: Vector2, radius: float, m: int, depth: int, shift: float, alpha: float) -> void:
+	if not p.bounds.grow(radius).has_point(c):
+		return
+	if m <= 1 or radius < 2.5:
+		var ink := _age_ink(depth + shift)
+		ink.a = alpha
+		p.canvas.draw_circle(c, clampf(radius * 0.5, 1.0, 3.0), ink, true, -1.0, true)
+		return
+	var cnt := mini(m, 12)
+	var s := minf(0.34, 3.0 / cnt)
+	var ink := _age_ink(float(depth - 1) + shift)
+	ink.a = alpha
+	for i in range(cnt):
+		var tip := c + Vector2.from_angle(TAU * i / cnt - PI * 0.5) * radius
+		_seg(p, c, tip, ink, maxf(0.8, 1.6 - 0.3 * depth))
+		_fan(p, tip, radius * s, m - 1, depth + 1, shift, alpha)
+
+
+# Graphs: the newest points sit on a ring with every possible edge between them (a
+# thin line when absent, bright when chosen); older points sink into a small cloud
+# at the centre. The newest point's choices flicker through while it lands.
+const GRAPH_RING := 11
+
+static func _graph_choices(p: Diagram, n: int, e: float) -> void:
+	var v := n + 2
+	var area := p.bounds
+	var c := area.get_center()
+	var radius := 0.4 * minf(area.size.x, area.size.y)
+	var step := TAU / GRAPH_RING
+	var spacing := minf(5.0, 0.45 * radius / sqrt(maxf(v, 1.0)))
+	var flick := 0 if e >= 0.999 else 1 + int(e * 8.0)
+	var pos := {}
+	var fade := {}
+	for j in range(maxi(0, v - 1 - GRAPH_RING - 400), v):
+		var a := float(v - 1 - j) - 1.0 + e
+		var t := clampf(a - (GRAPH_RING - 2), 0.0, 1.0)
+		var ring := c + Vector2.from_angle(-PI * 0.5 + a * step) * radius
+		var cloud := c + Vector2.from_angle(j * 2.39996) * spacing * sqrt(j + 1.0)
+		pos[j] = ring.lerp(cloud, t)
+		fade[j] = a
+	var ring_set: Array[int] = []
+	for j in pos.keys():
+		if fade[j] < GRAPH_RING - 1:
+			ring_set.append(j)
+	for x in range(ring_set.size()):
+		for y in range(x + 1, ring_set.size()):
+			var i: int = ring_set[x]
+			var j: int = ring_set[y]
+			var newest := maxi(i, j) == v - 1
+			var present := _edge_on(i, j, flick if newest else 0)
+			var ink := (GOLD if newest else _age_ink(minf(fade[i], fade[j]))) if present else SHADE
+			if newest:
+				ink.a = e if present else 1.0
+			_seg(p, pos[i], pos[j], ink, 1.6 if present else 0.7)
+	# The newest point's choices towards the cloud.
+	var last: Vector2 = pos[v - 1]
+	for j in range(maxi(0, v - 1 - GRAPH_RING - 400), v - GRAPH_RING + 1):
+		if j % 4 == 0 and _edge_on(j, v - 1, flick) and pos.has(j):
+			_seg(p, last, pos[j], Color(GOLD, 0.35 * e), 0.8)
+	for j in pos.keys():
+		var a: float = fade[j]
+		var ink := GOLD if j == v - 1 else _age_ink(a)
+		var r := clampf(radius * 0.035, 3.0, 7.0) if a < GRAPH_RING - 1 else 1.6
+		if j == v - 1:
+			r *= e
+		p.canvas.draw_circle(pos[j], r, ink, true, -1.0, true)
+
+
+static func _edge_on(i: int, j: int, variant: int) -> bool:
+	var h := ((i + 1) * 73856093) ^ ((j + 1) * 19349663) ^ ((variant + 1) * 83492791)
+	h = (h ^ (h >> 13)) * 1274126177
+	return (h >> 16) & 1 == 1
