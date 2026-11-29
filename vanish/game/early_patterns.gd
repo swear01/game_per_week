@@ -78,50 +78,93 @@ static func lattice(c: CanvasItem, now: int, before: int, e: float, a: Rect2) ->
 			if y > 0:
 				c.draw_circle(origin + Vector2(x, -y) * pitch, size, color)
 
-static func _sand_cell(n: int, a: Rect2) -> float:
-	return clampf(a.size.x * 0.94 / (n + 2.0), 1.5, 14.0)
+# Space-time picture of the pile: every tap is a row, newest at the bottom, the whole triangle zoomed to fit the area.
+# Row t is the stable pile after t grains: |x| <= t/2, with the origin empty exactly when t is even. The bottom row is
+# live: on an even tap its cells show the avalanche (white = two grains) sweeping out to the edge and back.
+# Returns cell width, history row height, live row height and the top of the picture.
+static func _sand_fit(n: int, a: Rect2) -> Array[float]:
+	var live := clampf(a.size.y * 0.07, 8.0, 16.0)
+	var cw := minf(14.0, a.size.x * 0.94 / (n + 2.0))
+	var rh := minf(14.0, minf((a.size.y - live - 6.0) / (n + 1.0), cw * 2.0))
+	return [cw, rh, live, a.get_center().y - (n * rh + live) * 0.5]
 
-# n grains dropped on the origin settle by toppling (≥2 grains → one to each side). Stable pile: |x| ≤ n/2, and the
-# origin is empty exactly when n is even. even → odd just fills the origin; odd → even splits and travels outward.
-# The avalanche front sweeps out and back on every even tap, however wide the pile; the camera pulls back as it widens.
+static func _sand_age(age: int, span: float) -> Color:
+	var f := clampf(age / span, 0.0, 1.0)
+	return INK.lerp(DIM, minf(f * 2.0, 1.0)).lerp(FILL, maxf(f * 2.0 - 1.0, 0.0))
+
+# One finished row as at most two solid runs (the hole at the origin on even rows).
+static func _sand_run(c: CanvasItem, t: int, mid: float, cw: float, y: float, h: float, color: Color) -> void:
+	if t == 0:
+		return
+	var half := (t >> 1) + 0.5
+	if t % 2 == 1 or cw < 1.5:
+		_box(c, mid - half * cw, y, 2.0 * half * cw, h, color)
+	else:
+		_box(c, mid - half * cw, y, (half - 0.5) * cw, h, color)
+		_box(c, mid + 0.5 * cw, y, (half - 0.5) * cw, h, color)
+
+# state 0: settled row now; 1: the grain has not landed yet; 2: avalanche at round k (k < 0: before round 0).
+static func _sand_at(x: int, now: int, state: int, k: int, mv: int) -> int:
+	match state:
+		0: return _stable(x, now)
+		1: return _stable(x, now - 1)
+		_: return _sand(x, k, mv) if k >= 0 else int(absi(x) <= mv)
+
 static func sandpile(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> void:
 	var tapping := before < now
-	var cs := lerpf(_sand_cell(before, a), _sand_cell(now, a), e) if tapping else _sand_cell(now, a)
-	var hw := mini((now >> 1) + 1, floori(a.size.x * 0.5 / cs) + 1)
+	var f := _sand_fit(now, a)
+	if tapping:
+		var g := _sand_fit(before, a)
+		for i in 4:
+			f[i] = lerpf(g[i], f[i], e)
+	var cw := f[0]
+	var rh := f[1]
 	var mid := a.get_center().x
-	var ground := a.get_center().y + cs
-	var drop := clampf(e / 0.2, 0.0, 1.0) if tapping else 1.0
-	var cascade := tapping and now % 2 == 0
+	var gap := 1.0 if rh >= 4.0 else 0.0
+	# History rows; very tall piles draw one strip per group of rows.
+	var last := (before if tapping else now) - 1
+	var stride := maxi(1, ceili(1.0 / rh))
+	var t := 0
+	while t <= last:
+		var top := mini(t + stride - 1, last)
+		_sand_run(c, top, mid, cw, f[3] + t * rh, maxf(1.0, (top - t + 1) * rh - gap), _sand_age(now - top, maxf(8.0, now * 0.9)))
+		t += stride
+	var y := f[3] + (last + 1) * rh
+	var h := f[2]
+	var drop := 1.0
+	if tapping:
+		drop = clampf(e / 0.2, 0.0, 1.0)
+		var settle := clampf(e / 0.4, 0.0, 1.0)
+		h = lerpf(f[2], rh, settle)
+		_sand_run(c, before, mid, cw, y, h, _sand_age(1, 8.0).lerp(INK, 1.0 - settle))
+		y += h
+		h = f[2] * drop
+	var state := 0
+	var k := 0
 	var mv := 0
-	var k := -1 # cascade round; -1 while the new grain is still falling
-	if cascade:
+	if tapping and drop < 1.0 and now % 2 == 1:
+		state = 1
+	elif tapping and now % 2 == 0:
+		state = 2
 		mv = (now >> 1) - 1
+		k = -1
 		if drop >= 1.0:
-			var progress := clampf((e - 0.2) / 0.8, 0.0, 1.0)
-			var end_round := 2 * mv + 1
-			var visible := mini(mv, hw + 2)
-			if visible == mv:
-				k = floori(progress * end_round)
-			elif progress < 0.5:
-				k = floori(2.0 * progress * visible)
-			else:
-				# Sample the actual final return, skipping the distant part of the cascade.
-				k = end_round - ceili(2.0 * (1.0 - progress) * visible)
-	var gap := 1.0 if cs >= 4.0 else 0.0
-	var ch := maxf(cs, 3.0) # a pile too wide for square cells stays a readable strip
-	for x in range(-hw, hw + 1):
-		var count := _stable(x, now)
-		if cascade:
-			count = _sand(x, k, mv) if k >= 0 else int(absi(x) <= mv)
-		elif tapping and drop < 1.0:
-			count = _stable(x, now - 1) # the grain has not landed yet
-		var left := mid + x * cs - cs / 2.0
-		var edge := _age_color(float((now >> 1) - absi(x)), 6.0)
-		for g in range(count):
-			_box(c, left, ground - (g + 1) * ch, cs - gap, ch - gap, (WHITE if g == 1 else INK) if count == 2 else edge)
-	if tapping and drop < 1.0: # the falling grain
-		var landing := ground - ((1 if now % 2 == 0 else 0) + 1) * ch
-		_box(c, mid - cs / 2.0, lerpf(a.position.y, landing, drop * drop), cs - gap, ch - gap, WHITE)
+			k = floori(clampf((e - 0.2) / 0.8, 0.0, 1.0) * (2 * mv + 1))
+	# Live row: one group of cells per ~1.5 px, so a pile of any width costs the same.
+	var span := maxi(1, ceili(1.5 / cw))
+	var hw := (now >> 1) + 1
+	var lit := tapping and now % 2 == 1 and drop >= 1.0
+	var x := -hw
+	while x <= hw:
+		var count := maxi(_sand_at(x, now, state, k, mv), _sand_at(x + mini(span - 1, 1), now, state, k, mv) if span > 1 else 0)
+		if lit and x <= 0 and x + span > 0:
+			count = 2
+		if count > 0:
+			_box(c, mid + (x - 0.5) * cw, y, span * cw - (1.0 if cw >= 4.0 else 0.0), maxf(h, 1.0), WHITE if count == 2 else INK)
+		x += span
+	if tapping and drop < 1.0 and now % 2 == 1 or state == 2 and drop < 1.0: # the falling grain
+		var w := maxf(cw, 3.0)
+		_box(c, mid - w * 0.5, lerpf(a.position.y, y, drop * drop), w, f[2], WHITE)
 
 static func _stable(x: int, n: int) -> int:
 	return 1 if absi(x) <= n / 2 and (x != 0 or n % 2 == 1) else 0
@@ -449,85 +492,120 @@ static func _tri_root(s: int) -> int:
 		k += 1
 	return k
 
-# p(0..m) as floats by Euler's pentagonal recurrence (exact below 2^53, far beyond what is drawn).
-static func _p_table(m: int) -> PackedFloat64Array:
-	var p := PackedFloat64Array()
-	p.resize(m + 1)
-	p[0] = 1.0
-	for j in range(1, m + 1):
-		var total := 0.0
-		var k := 1
-		while k * (3 * k - 1) / 2 <= j:
-			var sign := 1.0 if k % 2 == 1 else -1.0
-			total += sign * p[j - k * (3 * k - 1) / 2]
-			if k * (3 * k + 1) / 2 <= j:
-				total += sign * p[j - k * (3 * k + 1) / 2]
-			k += 1
-		p[j] = total
-	return p
+const FER_CAP := 160 # largest partitioned number drawn exactly; beyond it every part is scaled up
+const FER_TILES := 96
+static var _fer_t := PackedFloat64Array() # [m * (FER_CAP + 1) + k] = partitions of m into parts of size <= k
+static var _fer_gallery := {}
 
-# ln p(j): exact while the table reaches, Hardy–Ramanujan beyond.
-static func _p_ln(p: PackedFloat64Array, j: int) -> float:
-	if j < p.size():
-		return log(p[j])
-	return PI * sqrt(2.0 * j / 3.0) - log(4.0 * j * sqrt(3.0))
-
-static func _spiral(i: int) -> Vector2:
-	if i == 0:
-		return Vector2.ZERO
-	var k := ceili((sqrt(float(i + 1)) - 1.0) / 2.0)
-	while (2 * k + 1) * (2 * k + 1) <= i:
-		k += 1
-	while k > 1 and (2 * k - 1) * (2 * k - 1) > i:
-		k -= 1
-	var t := i - (2 * k - 1) * (2 * k - 1)
-	var side := 2 * k
-	var pos := t % side
-	match t / side:
-		0: return Vector2(k, -k + 1 + pos)
-		1: return Vector2(k - 1 - pos, k)
-		2: return Vector2(-k, k - 1 - pos)
-		_: return Vector2(-k + 1 + pos, -k)
-
-static func _part_cell(count: float, a: Rect2) -> float:
-	return minf(10.0, a.size.y * 0.92 / (sqrt(count) + 1.0))
-
-# Every partition of s is one dot. The partitions that contain a 1 are exactly the partitions of s-1 with a 1 added, so
-# the last whole becomes the core of the next and only the genuinely new partitions are added around it.
-static func ferrers(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> void:
-	var s := mini(now, INT_MAX - 3) + 3
-	var tapping := before < now
-	var base := s - 1 if tapping else s
-	var fade := e if tapping else 0.0
-	var p := _p_table(mini(s, 120))
-	var origin := a.get_center()
-	var count := p[s] if s < p.size() else exp(_p_ln(p, s))
-	var previous := p[s - 1] if s - 1 < p.size() else exp(_p_ln(p, s - 1))
-	var g := lerpf(_part_cell(previous, a), _part_cell(count, a), e) if tapping else _part_cell(count, a)
-	if g >= 3.0:
-		var generation := 0
-		var gap := 1.0 if g >= 4.0 else 0.0
-		for i in int(count):
-			while generation < s and float(i) >= p[generation]:
-				generation += 1
-			var color := _age_color(maxf(0.0, base - generation + fade), 6.0)
-			var half := (g - gap) * 0.5
-			if tapping and i >= int(previous):
-				var t := clampf((e - 0.1) / 0.6, 0.0, 1.0)
-				half *= 0.4 + 0.6 * t + 0.6 * sin(PI * t)
-				color = WHITE.lerp(INK, t)
-			var at := origin + _spiral(i) * g
-			c.draw_rect(Rect2(at - Vector2.ONE * half, Vector2.ONE * half * 2.0), color)
+static func _fer_ready() -> void:
+	if not _fer_t.is_empty():
 		return
-	# Too many for dots: nested squares whose areas are the partition counts of the last few sizes.
-	var reference := lerpf(_p_ln(p, s - 1), _p_ln(p, s), e) if tapping else _p_ln(p, s)
-	var side := a.size.y * 0.92
-	for j in range(s, maxi(s - 8, 1) - 1, -1):
-		var half := side * 0.5 * exp((_p_ln(p, j) - reference) * 0.5)
-		var color := _age_color(maxf(0.0, base - j + fade), 8.0)
-		if j == s and tapping:
-			color.a = e
-		c.draw_rect(Rect2(origin - Vector2.ONE * half, Vector2.ONE * half * 2.0), color)
+	var w := FER_CAP + 1
+	_fer_t.resize(w * w)
+	for m in w:
+		for k in range(1, w):
+			_fer_t[m * w + k] = 1.0 if m == 0 else _fer_t[m * w + k - 1] + (_fer_t[(m - k) * w + k] if m >= k else 0.0)
+
+# The partition of `size` at this place in the lexicographic list (largest first part first).
+static func _fer_unrank(size: int, rank: float) -> PackedInt32Array:
+	var parts := PackedInt32Array()
+	var left := size
+	var j := size
+	while left > 0:
+		j = mini(j, left)
+		while j > 1:
+			var count := _fer_t[(left - j) * (FER_CAP + 1) + j]
+			if rank < count:
+				break
+			rank -= count
+			j -= 1
+		parts.append(j)
+		left -= j
+	return parts
+
+# Evenly spaced partitions of s = n + 3 across the whole lexicographic list, from one long row to one tall column
+# (every partition while there are few). Past FER_CAP they are partitions of s/b with every part multiplied by b.
+static func _fer_tiles(s: int) -> Array:
+	if _fer_gallery.has(s):
+		return _fer_gallery[s]
+	_fer_ready()
+	if _fer_gallery.size() > 3:
+		_fer_gallery.clear()
+	var scale := (s + FER_CAP - 1) / FER_CAP
+	var size := s / scale
+	var total := _fer_t[size * (FER_CAP + 1) + size]
+	var tiles := mini(FER_TILES, int(total))
+	var list := []
+	for i in tiles:
+		var parts := _fer_unrank(size, floorf((i + 0.5) * total / tiles))
+		for j in parts.size():
+			parts[j] *= scale
+		if s > size * scale:
+			parts.append(s - size * scale)
+		list.append(parts)
+	_fer_gallery[s] = list
+	return list
+
+# Grid (columns, pitch) that makes k tiles as big as the area allows.
+static func _fer_grid(k: int, a: Rect2) -> Vector2:
+	for pitch in range(110, 5, -1):
+		var cols := floori(a.size.x / pitch)
+		if cols > 0 and ceili(float(k) / cols) * pitch <= a.size.y:
+			return Vector2(cols, pitch)
+	return Vector2(maxf(1.0, floorf(a.size.x / 6.0)), 6.0)
+
+static func _fer_at(i: int, k: int, grid: Vector2, a: Rect2) -> Vector2:
+	var cols := mini(k, int(grid.x))
+	var rows := ceili(float(k) / grid.x)
+	var origin := a.get_center() - Vector2(cols, rows) * grid.y * 0.5
+	return origin + Vector2(i % int(grid.x) + 0.5, i / int(grid.x) + 0.5) * grid.y
+
+# One Young diagram centred on `at`. A partition that still contains a 1 is the previous generation with a 1 added
+# (dim, its newest cell bright); a partition without 1s is new this generation (gold).
+static func _fer_draw(c: CanvasItem, parts: PackedInt32Array, at: Vector2, box: float, alpha: float) -> void:
+	var rows := parts.size()
+	var unit := minf(14.0, box / maxi(parts[0], rows))
+	var corner := at - Vector2(parts[0], rows) * unit * 0.5
+	var body := (DIM if parts[rows - 1] == 1 else INK)
+	body.a = alpha
+	var gap := 1.0 if unit >= 4.0 else 0.0
+	var i := 0
+	while i < rows:
+		var j := i
+		while j + 1 < rows and parts[j + 1] == parts[i]:
+			j += 1
+		if gap > 0.0:
+			for r in range(i, j + 1):
+				for q in parts[i]:
+					c.draw_rect(Rect2(corner + Vector2(q, r) * unit, Vector2.ONE * (unit - gap)), body)
+		else:
+			c.draw_rect(Rect2(corner + Vector2(0, i) * unit, Vector2(parts[i], j - i + 1) * unit), body)
+		i = j + 1
+	var tip := WHITE
+	tip.a = alpha
+	c.draw_rect(Rect2(corner + Vector2(parts[rows - 1] - 1, rows - 1) * unit, Vector2.ONE * maxf(unit - gap, 1.0)), tip)
+
+# A gallery of Young diagrams: the partitions of s, sampled evenly through the whole list so the shapes sweep from one
+# long row to one tall column. A tap makes every shape one cell bigger, adds the partitions that are new, and the
+# camera refits the grid so the count p(s) keeps multiplying until the gallery is full; then the shapes keep growing.
+static func ferrers(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> void:
+	var s := mini(now, 100000) + 3
+	var tiles := _fer_tiles(s)
+	var grid := _fer_grid(tiles.size(), a)
+	var tapping := before < now
+	if not tapping:
+		for i in tiles.size():
+			_fer_draw(c, tiles[i], _fer_at(i, tiles.size(), grid, a), grid.y * 0.8, 1.0)
+		return
+	var old := _fer_tiles(s - 1)
+	var old_grid := _fer_grid(old.size(), a)
+	for i in tiles.size():
+		var j := i * old.size() / tiles.size()
+		var from := _fer_at(j, old.size(), old_grid, a)
+		var at := from.lerp(_fer_at(i, tiles.size(), grid, a), e)
+		var box := lerpf(old_grid.y, grid.y, e) * 0.8
+		_fer_draw(c, old[j], at, box, 1.0 - e)
+		_fer_draw(c, tiles[i], at, box, e)
 
 static func _sq_sides(blocks: int) -> Array[int]:
 	var sides: Array[int] = []
