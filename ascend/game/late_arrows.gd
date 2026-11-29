@@ -2,8 +2,9 @@ extends RefCounted
 # Stages 24-28: a chain of power towers receding to a vanishing point. Each tower's height is
 # set by the next, smaller tower behind it, so the number of arrows is the number of towers in
 # the chain (3..6 for stages 24-27). 24-27: a tap gives the front tower a new storey (the old
-# ones shrink up into its exponent). 28: a tap adds one more tower at the front and the whole
-# chain recedes one step. No frames, no text. `p` is large_patterns.gd's Diagram.
+# ones shrink up into its exponent) and sends a gold pulse back along the chain; each tower
+# behind lights as it passes and gains a storey (up to BACK_EXTRA). 28: a tap adds one more tower at the front and the whole
+# chain recedes one step, with the same pulse. No frames, no text. `p` is large_patterns.gd's Diagram.
 
 const GOLD := Color("#d9c58b")
 const GRAY := Color("#8a8678")
@@ -19,6 +20,7 @@ const SHRINK := 0.8 # Each storey is this much smaller than the one below.
 const STOREYS_CAP := 24
 const TOWERS_CAP := 16 # Past this a tower is under half a unit wide.
 const INNER := 4 # Storeys of a tower behind the front one.
+const BACK_EXTRA := 4 # Storeys the towers behind gain from taps, one per tap.
 
 
 static func tap_ms(key: String) -> float:
@@ -56,15 +58,24 @@ static func _chain(p, towers: int, n: int, e: float, grow: bool) -> void:
 		var cx: float = vp_x + (front_x - vp_x) * q
 		var base := VP_Y + (GROUND - VP_Y) * q
 		var fade := clampf(1.0 - z / TOWERS_CAP, 0.0, 1.0)
+		# A tap's pulse runs from the front tower back to the vanishing point, one tower per step.
+		var reach := e * (mini(towers, TOWERS_CAP) + 1) - j if n > 0 else 0.0
+		var bump := clampf(1.0 - absf(reach) / 1.5, 0.0, 1.0) if j > 0 and n > 0 else 0.0
 		if grow:
 			var born := n - j
-			var ink := Color(_ink(n, born, e), (t if j == 0 else 1.0) * fade)
+			var ink := Color(_ink(n, born, e).lerp(GOLD, bump * 0.7), (t if j == 0 else 1.0) * fade)
 			_pagoda(p, cx, base, 1.25 * q, INNER + 1, 0.0, func(_u): return ink)
 		elif j == 0:
 			_front(p, cx, base, 1.25 * q, n, e)
 		else:
-			var ink := Color(GRAY.lerp(EDGE, clampf(z / 5.0, 0.0, 1.0)), fade)
-			_pagoda(p, cx, base, 1.25 * q, INNER, 0.0, func(_u): return ink)
+			# Back towers gain a storey per tap (up to BACK_EXTRA), fading in as the pulse arrives.
+			var extra := mini(n, BACK_EXTRA)
+			var last := INNER + extra - 1
+			var arrive := clampf(reach, 0.0, 1.0) if n > 0 and n <= BACK_EXTRA else 1.0
+			var rest := Color(GRAY.lerp(EDGE, clampf(z / 5.0, 0.0, 1.0)), fade)
+			var lit := rest.lerp(GOLD, bump * 0.7)
+			var ink := func(u): return Color(lit, lit.a * (arrive if u == last else 1.0))
+			_pagoda(p, cx, base, 1.25 * q, INNER + extra, 0.0, ink)
 
 
 # The front tower of stages 24-27: n+2 storeys. A tap adds a full-size base and the old tower
