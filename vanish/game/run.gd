@@ -96,7 +96,7 @@ func compact_cost() -> String:
 
 func _visible_balance(width: int) -> String:
 	if stage == 0:
-		return "%.10f" % (1.0 + _numeric_gain(stage, step, ""))
+		return ("%.10f" % (1.0 + _numeric_gain(stage, step, ""))).rstrip("0").trim_suffix(".")
 	return _visible_amount(step, true, false, width)
 
 func _visible_cost(width: int) -> String:
