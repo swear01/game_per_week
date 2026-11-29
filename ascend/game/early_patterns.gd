@@ -185,12 +185,35 @@ static func _sand(x: int, k: int, m: int) -> int:
 
 # Nothing here clips to the stage: a figure may rise behind the balance, and only its pixels are bounded.
 # Fade toward an edge of the drawing area so nothing is cut by a hard line.
-static func _edge_fade(position: float, low: float, high: float, width: float) -> float:
+static func edge_fade(position: float, low: float, high: float, width: float) -> float:
 	return clampf(minf(position - low, high - position) / width, 0.0, 1.0)
 
 # Block size follows the stair height: big while the stair is short, the old 5 px once it is tall.
 static func _golomb_block(a: Rect2, head: int) -> float:
 	return clampf(a.size.y * 0.8 / float(maxi(1, Growth.golomb(maxi(head, 1)))), 5.0, 18.0)
+
+# Filled rect whose alpha ramps to 0 over `width` pixels toward the y edges `low` and `high` (a real gradient, drawn as up to
+# three quads). Pass INF for an edge that has no fade (a baseline that should stay solid).
+static func fade_rect(c: CanvasItem, r: Rect2, ink: Color, low: float, high: float, width: float) -> void:
+	assert(low + width <= high - width, "fade bands must not overlap")
+	var top := maxf(r.position.y, low)
+	r = Rect2(r.position.x, top, r.size.x, minf(r.end.y, high) - top)
+	if not r.has_area():
+		return
+	var cuts := [r.position.y, clampf(low + width, r.position.y, r.end.y), clampf(high - width, r.position.y, r.end.y), r.end.y]
+	for i in range(3):
+		var y0: float = cuts[i]
+		var y1: float = cuts[i + 1]
+		if y1 <= y0:
+			continue
+		var a0 := Color(ink, ink.a * edge_fade(y0, low, high, width))
+		var a1 := Color(ink, ink.a * edge_fade(y1, low, high, width))
+		if a0 == a1:
+			c.draw_rect(Rect2(r.position.x, y0, r.size.x, y1 - y0), a0)
+		else:
+			c.draw_polygon(
+				PackedVector2Array([Vector2(r.position.x, y0), Vector2(r.end.x, y0), Vector2(r.end.x, y1), Vector2(r.position.x, y1)]),
+				PackedColorArray([a0, a0, a1, a1]))
 
 # Golomb: the stair of terms. Column i is G(i) blocks tall, so each height v is a flat run of G(v) columns: the stair
 # describes its own step lengths. The camera keeps the newest column on the centre line.
@@ -204,6 +227,7 @@ static func golomb(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> 
 	var focus := float(head) - (1.0 - e if tapping else 0.0)
 	var mid := a.get_center().x
 	var ground := a.end.y - 2.0
+	var top_edge := a.position.y
 	var first := maxi(1, floori(focus - (mid - a.position.x) / column) - 1)
 	var last := mini(head, ceili(focus + (a.end.x - mid) / column) + 1)
 	for i in range(first, last + 1):
@@ -215,17 +239,20 @@ static func golomb(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> 
 			rise *= e if tapping else 1.0
 		else:
 			color = DIM if value & 1 else OUTLINE
-		color.a *= _edge_fade(x + column * 0.5, a.position.x, a.end.x, 3.0 * column)
+		color.a *= edge_fade(x + column * 0.5, a.position.x, a.end.x, 3.0 * column)
 		var top := maxf(ground - rise, a.position.y)
-		c.draw_rect(Rect2(x, top, column - 1.0, ground - top), color)
+		fade_rect(c, Rect2(x, top, column - 1.0, ground - top), color, top_edge, INF, 3.0 * column)
+		# Seams take the same top fade as the column, or they would show as dark ticks over the faded part.
 		var seams := PackedVector2Array()
+		var seam_colors := PackedColorArray()
 		var y := ground - block
 		while y > top:
 			seams.append(Vector2(x, roundf(y)))
 			seams.append(Vector2(x + column - 1.0, roundf(y)))
+			seam_colors.append(Color(SHADE, color.a * edge_fade(y, top_edge, INF, 3.0 * column)))
 			y -= block
 		if not seams.is_empty():
-			c.draw_multiline(seams, Color(SHADE, color.a), 1.0)
+			c.draw_multiline_colors(seams, seam_colors, 1.0)
 
 # Wave: the running total as a line, with each added step as a bar underneath. The 8-cycle of increments rises and
 # falls like a sine, so the bar tops trace a wave while the line swells and eases.
@@ -249,7 +276,7 @@ static func wave(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> vo
 			at = Vector2(mid, origin_y) # the tip stays under the camera
 		if back > 0:
 			var ink := INK if back == 1 else DIM
-			ink.a *= _edge_fade(at.x, a.position.x, a.end.x, 90.0)
+			ink.a *= edge_fade(at.x, a.position.x, a.end.x, 90.0)
 			if back == 1 and tapping:
 				ink.a *= e
 			c.draw_line(at, later, ink, 2.0, true)
@@ -272,7 +299,7 @@ static func log_add(c: CanvasItem, now: int, before: int, e: float, a: Rect2) ->
 	for i in range(maxi(1, now - rows), now + 1):
 		var y := bottom - float(now - i) * GRID_PITCH + ((1.0 - e) * GRID_PITCH if tapping and i < now else 0.0)
 		var bits := Growth._bit_length(i)
-		var fade := _edge_fade(y + GRID_CELL * 0.5, a.position.y, a.end.y + GRID_PITCH, 2.5 * GRID_PITCH)
+		var fade := edge_fade(y + GRID_CELL * 0.5, a.position.y, a.end.y + GRID_PITCH, 2.5 * GRID_PITCH)
 		var left := a.get_center().x - bits * GRID_PITCH * 0.5 + (GRID_PITCH - GRID_CELL) * 0.5
 		for b in range(bits):
 			var x := left + b * GRID_PITCH
@@ -316,7 +343,7 @@ static func triangular(c: CanvasItem, now: int, before: int, e: float, a: Rect2)
 			var left := center - float(row - 1) * GRID_PITCH * 0.5
 			var first := maxi(0, floori((a.position.x - left) / GRID_PITCH / spread) - 1)
 			var last := mini(row - 1, ceili((a.end.x - left) / GRID_PITCH) + 1)
-			var fade := _edge_fade(y + GRID_CELL * 0.5, a.position.y, a.end.y + GRID_PITCH, 2.0 * GRID_PITCH)
+			var fade := edge_fade(y + GRID_CELL * 0.5, a.position.y, a.end.y + GRID_PITCH, 2.0 * GRID_PITCH)
 			for col in range(first, last + 1):
 				var delta := col - ((row - 1) >> 1)
 				var ordinal := 2 * absi(delta) - int(delta > 0)
@@ -357,7 +384,7 @@ static func rule90(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> 
 	for offset in range(reach, -1, -1):
 		var row := now - offset
 		var y := base - offset * GRID_PITCH + ((1.0 - e) * GRID_PITCH if active and offset > 0 else 0.0)
-		var fade := _edge_fade(y + GRID_CELL * 0.5, a.position.y, a.end.y + GRID_PITCH, 2.5 * GRID_PITCH)
+		var fade := edge_fade(y + GRID_CELL * 0.5, a.position.y, a.end.y + GRID_PITCH, 2.5 * GRID_PITCH)
 		var ink := INK if offset == 0 else DIM.lerp(OUTLINE, minf(offset / 40.0, 0.7))
 		if offset == 0 and active:
 			ink = INK.lerp(WHITE, 1.0 - e)
@@ -425,7 +452,7 @@ static func primes(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> 
 	var rows := ceili(a.size.y / GRID_PITCH) + 1
 	for row in range(maxi(0, latest - rows), latest + 1):
 		var y := base - float(latest - row) * GRID_PITCH + ((1.0 - e) * GRID_PITCH if new_row and row < latest else 0.0)
-		var fade := _edge_fade(y + GRID_CELL * 0.5, a.position.y, a.end.y + GRID_PITCH, 2.5 * GRID_PITCH)
+		var fade := edge_fade(y + GRID_CELL * 0.5, a.position.y, a.end.y + GRID_PITCH, 2.5 * GRID_PITCH)
 		for col in range(WIDTH):
 			var i := row * WIDTH + col
 			if i < 1 or i > now:

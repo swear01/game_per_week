@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Growth = preload("res://growth.gd")
+const Early = preload("res://early_patterns.gd")
 const LateSequences = preload("res://late_sequences.gd")
 const Late = preload("res://late_power_motion.gd")
 const GOLD := Color("#d9c58b")
@@ -16,27 +17,72 @@ class Diagram:
 	var unit: float
 	var origin: Vector2
 	var bounds: Rect2
+	var fade: float
 
 	func _init(surface: Control, area: Rect2) -> void:
 		canvas = surface
 		bounds = area
+		fade = minf(2.0 * minf(area.size.x / GRID.x, area.size.y / GRID.y), area.size.y * 0.25)
 		unit = minf(bounds.size.x / GRID.x, bounds.size.y / GRID.y)
 		origin = bounds.get_center() - GRID * unit * 0.5
 
+	# Nothing is cut by a hard line at the top or bottom: ink fades out over `fade` pixels toward both
+	# edges of the area. Every stage that draws through box/stroke/line/shade gets this.
+	func edge_alpha(y: float) -> float:
+		return clampf(minf(y - bounds.position.y, bounds.end.y - y) / maxf(fade, 0.001), 0.0, 1.0)
+
+	func _tint(ink: Color, y: float) -> Color:
+		return Color(ink, ink.a * edge_alpha(y))
+
 	func box(x: float, y: float, w: float, h: float, ink: Color) -> void:
-		var rect := Rect2(origin + Vector2(x, y) * unit, Vector2(w, h) * unit)
-		var visible := bounds.intersection(rect)
-		if visible.has_area():
-			canvas.draw_rect(visible, ink)
+		shade(Rect2(origin + Vector2(x, y) * unit, Vector2(w, h) * unit), ink)
+
+	# Rect in canvas pixels, clipped to the area sideways and faded at its top and bottom.
+	func shade(rect: Rect2, ink: Color) -> void:
+		var r := bounds.intersection(rect)
+		if not r.has_area():
+			return
+		Early.fade_rect(canvas, r, ink, bounds.position.y, bounds.end.y, fade)
+
+	# Line in canvas pixels: clipped to the area (Liang-Barsky) and faded at the top and bottom.
+	func line(a: Vector2, b: Vector2, ink: Color, width: float) -> void:
+		var d := b - a
+		var t0 := 0.0
+		var t1 := 1.0
+		var dps := [-d.x, d.x, -d.y, d.y]
+		var dqs := [a.x - bounds.position.x, bounds.end.x - a.x, a.y - bounds.position.y, bounds.end.y - a.y]
+		for side in range(4):
+			var dp: float = dps[side]
+			var dq: float = dqs[side]
+			if is_zero_approx(dp):
+				if dq < 0.0:
+					return
+			elif dp < 0.0:
+				t0 = maxf(t0, dq / dp)
+			else:
+				t1 = minf(t1, dq / dp)
+		if t0 >= t1:
+			return
+		var ts := [t0, t1]
+		if not is_zero_approx(d.y):
+			for edge in [bounds.position.y + fade, bounds.end.y - fade]:
+				var t: float = (edge - a.y) / d.y
+				if t > t0 and t < t1:
+					ts.append(t)
+		ts.sort()
+		var points := PackedVector2Array()
+		var colors := PackedColorArray()
+		for t in ts:
+			var at: Vector2 = a + d * t
+			points.append(at)
+			colors.append(_tint(ink, at.y))
+		canvas.draw_polyline_colors(points, colors, width, true)
+
+	func disc(at: Vector2, radius: float, ink: Color) -> void:
+		canvas.draw_circle(at, radius, _tint(ink, at.y), true, -1.0, true)
 
 	func stroke(a: Vector2, b: Vector2, ink: Color = EDGE) -> void:
-		var width := maxf(0.8, unit * 0.62)
-		var margin := Vector2.ONE * (width * 0.5 + 0.5)
-		canvas.draw_line(
-			(origin + a * unit).clamp(bounds.position + margin, bounds.end - margin),
-			(origin + b * unit).clamp(bounds.position + margin, bounds.end - margin),
-			ink, width, true,
-		)
+		line(origin + a * unit, origin + b * unit, ink, maxf(0.8, unit * 0.62))
 
 	func frame(x: float, y: float, w: float, h: float, ink: Color = EDGE) -> void:
 		box(x, y, w, 0.8, ink)
@@ -61,7 +107,7 @@ class Diagram:
 		var radius := maxf(0.45, unit * size)
 		var margin := Vector2.ONE * (radius + 0.5)
 		var at := (origin + Vector2(x, y) * unit).clamp(bounds.position + margin, bounds.end - margin)
-		canvas.draw_circle(at, radius, ink, true, -1, true)
+		canvas.draw_circle(at, radius, _tint(ink, at.y), true, -1, true)
 
 
 static func draw(canvas: Control, key: String, step: int, phase: float, area: Rect2) -> void:
@@ -100,29 +146,11 @@ static func _age_ink(age: float) -> Color:
 
 
 static func _fill(p: Diagram, r: Rect2, ink: Color) -> void:
-	var visible := p.bounds.intersection(r)
-	if visible.has_area():
-		p.canvas.draw_rect(visible, ink)
+	p.shade(r, ink)
 
 
-# Line clipped to the diagram area (Liang-Barsky).
 static func _seg(p: Diagram, a: Vector2, b: Vector2, ink: Color, width: float) -> void:
-	var r := p.bounds
-	var d := b - a
-	var t0 := 0.0
-	var t1 := 1.0
-	for side in range(4):
-		var dp: float = [-d.x, d.x, -d.y, d.y][side]
-		var dq: float = [a.x - r.position.x, r.end.x - a.x, a.y - r.position.y, r.end.y - a.y][side]
-		if is_zero_approx(dp):
-			if dq < 0.0:
-				return
-		elif dp < 0.0:
-			t0 = maxf(t0, dq / dp)
-		else:
-			t1 = minf(t1, dq / dp)
-	if t0 < t1:
-		p.canvas.draw_line(a + d * t0, a + d * t1, ink, width, true)
+	p.line(a, b, ink, width)
 
 
 # Fibonacci: a golden spiral of squares. Each tap glues a square (side = sum of the
@@ -281,7 +309,7 @@ static func _insert(p: Diagram, n: int, e: float) -> void:
 		_seg(p, c, tip, _age_ink(0.0), 2.0)
 		if i > 0:
 			_fan(p, tip, radius * s * e, m - 1, 1, 0.0, e)
-	p.canvas.draw_circle(c, 3.0, GOLD, true, -1.0, true)
+	p.disc(c, 3.0, GOLD)
 
 
 # A fan of m spokes around c with spoke length radius; each tip carries a fan of m-1.
@@ -291,7 +319,7 @@ static func _fan(p: Diagram, c: Vector2, radius: float, m: int, depth: int, shif
 	if m <= 1 or radius < 2.5:
 		var ink := _age_ink(depth + shift)
 		ink.a = alpha
-		p.canvas.draw_circle(c, clampf(radius * 0.5, 1.0, 3.0), ink, true, -1.0, true)
+		p.disc(c, clampf(radius * 0.5, 1.0, 3.0), ink)
 		return
 	var cnt := mini(m, 12)
 	var s := minf(0.34, 3.0 / cnt)
@@ -350,7 +378,7 @@ static func _graph_choices(p: Diagram, n: int, e: float) -> void:
 		var r := clampf(radius * 0.035, 3.0, 7.0) if a < GRAPH_RING - 1 else 1.6
 		if j == v - 1:
 			r *= e
-		p.canvas.draw_circle(pos[j], r, ink, true, -1.0, true)
+		p.disc(pos[j], r, ink)
 
 
 static func _edge_on(i: int, j: int, variant: int) -> bool:

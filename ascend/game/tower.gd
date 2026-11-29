@@ -187,18 +187,22 @@ func _draw_stack(now: int, before: int, e: float, root: bool) -> void:
 		if k % 2 == 0:
 			c = c.darkened(0.12)
 		y -= t
-		draw_rect(Rect2(x, y, width, t - (1.0 if t >= 4.0 else 0.0)), c)
+		_slab(Rect2(x, y, width, t - (1.0 if t >= 4.0 else 0.0)), c, top)
 		k += 1
 	if k <= done and y > top:
 		var band := unit * (_sum(done, root) - _sum(k - 1, root))
 		y -= band
-		draw_rect(Rect2(x, y, width, band), DIM.lerp(INK, 0.35))
+		_slab(Rect2(x, y, width, band), DIM.lerp(INK, 0.35), top)
 	if animating:
 		var grown := unit / (sqrt(float(now)) if root else float(now)) * e
 		y -= grown
-		draw_rect(Rect2(x, y, width, grown), WHITE.lerp(INK, e))
+		_slab(Rect2(x, y, width, grown), WHITE.lerp(INK, e), top)
 	var flare := (1.0 - e) * width * 0.35
-	draw_line(Vector2(x - flare, y), Vector2(x + width + flare, y), INK.lerp(WHITE, 1.0 - e), 1.5)
+	draw_line(Vector2(x - flare, y), Vector2(x + width + flare, y), Color(INK.lerp(WHITE, 1.0 - e), Early.edge_fade(y, top, INF, 2.5 * pitch)), 1.5)
+
+# A stack that outgrows the play screen fades out toward the top edge instead of being cut by it.
+func _slab(r: Rect2, color: Color, top: float) -> void:
+	Early.fade_rect(self, r, color, top, INF, 2.5 * pitch)
 
 # Only for screen geometry: integrate the tail at cell midpoints. Work is
 # bounded even if a player spends the entire session in one series.
