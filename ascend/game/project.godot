@@ -4,6 +4,7 @@ config_version=5
 config/name="Ascend"
 run/main_scene="res://main.tscn"
 config/icon="res://icon.svg"
+config/macos_native_icon="res://icon-macos.icns"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
 [display]
