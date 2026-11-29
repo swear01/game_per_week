@@ -38,7 +38,7 @@ static void initialize(void *unused, GDExtensionInitializationLevel level) {
 
 static void deinitialize(void *unused, GDExtensionInitializationLevel level) {}
 
-GDExtensionBool vanish_background_launch(GDExtensionInterfaceGetProcAddress get_proc,
+GDExtensionBool ascend_background_launch(GDExtensionInterfaceGetProcAddress get_proc,
         GDExtensionClassLibraryPtr library, GDExtensionInitialization *init) {
     init->minimum_initialization_level = GDEXTENSION_INITIALIZATION_CORE;
     init->userdata = NULL;

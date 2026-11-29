@@ -418,11 +418,11 @@ func _refresh() -> void:
 	price.visible = not cost.is_empty()
 	var skip := run.can_skip()
 	advance.disabled = not ready
-	action_label.text = "Vanish" if last else tr("躍遷")
+	action_label.text = "Ascend" if last else tr("躍遷")
 	action_label.add_theme_color_override("font_color", GOLD if ready else MUTED)
 	stage_label.text = Growth.title(run.stage)
 	grow.accessibility_name = tr("成長，餘額 %s，整局第 %d / %d 系") % [score_text, run.stage + 1, Growth.count()]
-	advance.accessibility_name = "Vanish" if last else tr("躍遷，扣除 %s") % cost
+	advance.accessibility_name = "Ascend" if last else tr("躍遷，扣除 %s") % cost
 	hint.text = tr("躍遷將跳過%s") % Growth.title(run.stage + 1) if skip else ""
 
 	progress_fraction = clampf(float(run.step) / maxf(1.0, float(target)), 0.0, 1.0)
@@ -486,7 +486,7 @@ func _toggle_details() -> void:
 	var is_final := run.stage == Growth.count() - 1
 	var ready := run.ready()
 	var destination := run.stage + (2 if run.can_skip() else 1)
-	var leap_info := "Vanish" if is_final else tr("躍遷至 %s　·　扣除 %s") % [Growth.title(destination), cost]
+	var leap_info := "Ascend" if is_final else tr("躍遷至 %s　·　扣除 %s") % [Growth.title(destination), cost]
 	var requirement := tr("　·　已解鎖") if ready else ""
 	if not ready and run.step >= target:
 		requirement = tr("　·　餘額不足")

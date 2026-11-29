@@ -1,5 +1,5 @@
 extends SceneTree
-# godot --headless --path vanish/game --script res://tests/golomb.gd
+# godot --headless --path ascend/game --script res://tests/golomb.gd
 
 const Growth = preload("res://growth.gd")
 

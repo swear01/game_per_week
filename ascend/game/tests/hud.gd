@@ -70,7 +70,7 @@ func _run() -> void:
 	game.run.stage = game.Growth.count() - 1
 	game.run.step = game.run.target()
 	game._refresh()
-	_check(game.journey.progress < 1.0 and not game.ending.visible, "the last seam awaits Vanish")
+	_check(game.journey.progress < 1.0 and not game.ending.visible, "the last seam awaits Ascend")
 	await create_timer(0.5).timeout
 	_check(is_equal_approx(game.wash, game.journey.progress) and not game.has_node("Advance/Track"), "background wash is the one total-progress cue")
 	_key(KEY_ENTER)

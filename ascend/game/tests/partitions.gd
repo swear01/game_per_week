@@ -1,5 +1,5 @@
 extends SceneTree
-# Native rendering: godot --path vanish/game --script res://tests/partitions.gd
+# Native rendering: godot --path ascend/game --script res://tests/partitions.gd
 
 const Growth = preload("res://growth.gd")
 const Early = preload("res://early_patterns.gd")

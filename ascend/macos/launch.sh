@@ -23,7 +23,7 @@ if ! xcode-select -p >/dev/null 2>&1; then
     exit 1
 fi
 support=$(CDPATH= cd "$(dirname "$0")" && pwd)
-stage=$(mktemp -d "${TMPDIR:-/tmp}/vanish-play.XXXXXXXX")
+stage=$(mktemp -d "${TMPDIR:-/tmp}/ascend-play.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
 trap 'exit 1' HUP INT TERM
 mkdir "$stage/build" "$stage/game"
