@@ -13,6 +13,7 @@ const MIN_UI_ZOOM := 0.80
 
 var run := Run.new()
 var replay_locked := false
+var finish_tween: Tween
 var text_font := SystemFont.new()
 var numeric_font := SystemFont.new()
 var keyboard_focus := false
@@ -45,12 +46,18 @@ var pointer_origin := Vector2.INF
 @onready var ending: Label = $Ending
 @onready var details: PanelContainer = $Details
 @onready var detail_scroll: ScrollContainer = $Details/Scroll
-@onready var detail_label: Label = $Details/Scroll/Text
+@onready var detail_label: Label = $Details/Scroll/Content/Text
+@onready var jump_button: Button = $Details/Scroll/Content/Jump
+@onready var cheats: ColorRect = $Cheats
+@onready var cheat_back: Button = $Cheats/Body/Header/Back
+@onready var cheat_scroll: ScrollContainer = $Cheats/Body/Scroll
+@onready var stage_grid: GridContainer = $Cheats/Body/Scroll/Stages
 
 func _ready() -> void:
 	OS.low_processor_usage_mode = true
 	_configure_window()
 	_style_controls()
+	_setup_cheats()
 	grow.pressed.connect(_grow_from_button)
 	grow.focus_entered.connect(_show_focus)
 	grow.focus_exited.connect(_show_focus)
@@ -102,6 +109,18 @@ func _update_canvas_size() -> void:
 		window.content_scale_size = canvas_reference
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_F2 or (cheats.visible and event.keycode == KEY_ESCAPE):
+			if cheats.visible:
+				_close_cheats()
+			else:
+				_open_cheats()
+			get_viewport().set_input_as_handled()
+			return
+	if cheats.visible:
+		if event is InputEventMouseButton and event.pressed:
+			keyboard_focus = false
+		return # Let the stage picker handle navigation and activation.
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		pointer_origin = event.position
 	elif event is InputEventKey or event is InputEventJoypadButton:
@@ -135,6 +154,10 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 	if details.visible:
+		if showing_controls and event.keycode == KEY_TAB and event.pressed:
+			jump_button.grab_focus()
+		elif showing_controls and jump_button.has_focus() and event.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
+			return
 		if event.pressed and event.keycode in [KEY_UP, KEY_DOWN, KEY_PAGEUP, KEY_PAGEDOWN]:
 			var stride := 24 if event.keycode in [KEY_UP, KEY_DOWN] else roundi(detail_scroll.size.y * 0.8)
 			detail_scroll.scroll_vertical += -stride if event.keycode in [KEY_UP, KEY_PAGEUP] else stride
@@ -156,6 +179,58 @@ func _open_controls() -> void:
 		detail_content = "Enter　再玩\nEsc　　返回"
 	_layout_details(0)
 	details.show()
+
+func _setup_cheats() -> void:
+	var theme := Theme.new()
+	theme.default_font = text_font
+	theme.default_font_size = 26
+	theme.set_stylebox("focus", "Button", advance.get_theme_stylebox("focus"))
+	theme.set_color("font_color", "Button", WHITE)
+	cheats.theme = theme
+	jump_button.theme = theme
+	jump_button.pressed.connect(_open_cheats)
+	cheat_back.pressed.connect(_close_cheats)
+	for index in Growth.count():
+		var button := Button.new()
+		button.text = Growth.title(index)
+		button.flat = true
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.custom_minimum_size.y = 62
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(_jump_to_stage.bind(index))
+		stage_grid.add_child(button)
+
+func _open_cheats() -> void:
+	details.hide()
+	_clear_gains()
+	pointer_origin = Vector2.INF
+	grow.focus_mode = Control.FOCUS_NONE
+	advance.focus_mode = Control.FOCUS_NONE
+	cheats.show()
+	for button: Button in stage_grid.get_children():
+		button.add_theme_color_override("font_color", GOLD if button.get_index() == run.stage else WHITE)
+	var current := stage_grid.get_child(run.stage) as Button
+	current.grab_focus()
+	cheat_scroll.call_deferred("ensure_control_visible", current)
+
+func _close_cheats() -> void:
+	cheats.hide()
+	grow.focus_mode = Control.FOCUS_ALL
+	advance.focus_mode = Control.FOCUS_ALL
+	if run.won:
+		advance.grab_focus()
+	else:
+		grow.grab_focus()
+
+func _jump_to_stage(index: int) -> void:
+	if not run.jump_to_stage(index):
+		return
+	if finish_tween:
+		finish_tween.kill()
+	replay_locked = false
+	_set_finish_reveal(0.0)
+	_refresh()
+	_close_cheats()
 
 func _grow_from_button() -> void:
 	_grow_once(pointer_origin)
@@ -229,8 +304,8 @@ func _refresh() -> void:
 			if tower._reduced():
 				_set_finish_reveal(1.0)
 			else:
-				var tween := create_tween()
-				tween.tween_method(_set_finish_reveal, 0.0, 1.0, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+				finish_tween = create_tween()
+				finish_tween.tween_method(_set_finish_reveal, 0.0, 1.0, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		action_label.text = "再玩"
 		advance.accessibility_name = "再玩"
 		advance.disabled = replay_locked
@@ -257,7 +332,7 @@ func _refresh() -> void:
 	journey.progress = journey.BEFORE_FINISH * (run.stage + progress_fraction) / Growth.count()
 	progress.color = GOLD if ready else MUTED
 	progress.size.x = track.size.x * progress_fraction
-	tower.clip_contents = Growth.key(run.stage) not in ["harmonic", "inverse_sqrt"]
+	tower.clip_contents = Growth.key(run.stage) not in ["harmonic", "inverse_sqrt", "triangular", "rule90"]
 	tower.show_progress(run.stage, run.step, target)
 	_fit_text()
 	_show_focus()
@@ -293,11 +368,14 @@ func _toggle_details() -> void:
 	details.show()
 
 func _layout_details(scroll_position: int) -> void:
+	jump_button.visible = showing_controls
 	var content_width := minf(size.x - 28.0, 250.0 if showing_controls else 660.0)
 	var line_width := roundi(content_width - 46.0)
 	detail_label.text = _wrap_details(detail_content, line_width)
 	var available_height := minf(size.y * 0.46, 234.0)
 	var panel_height := minf(available_height, 30.0 + detail_label.text.get_slice_count("\n") * 20.0)
+	if showing_controls:
+		panel_height = minf(size.y - 28.0, 100.0 + detail_label.text.get_slice_count("\n") * 22.0)
 	var top := (size.y - panel_height) * 0.5 if showing_controls else size.y - panel_height - 14.0
 	_place(details, (size.x - content_width) / 2.0, top, content_width, panel_height)
 	detail_scroll.set_deferred("scroll_vertical", scroll_position)
@@ -330,6 +408,7 @@ func _layout() -> void:
 	_clear_gains()
 	var width := size.x
 	var height := size.y
+	stage_grid.columns = clampi(floori((width - 50.0) / 290.0), 1, 3)
 	var margin := clampf(minf(width, height) * 0.06, 13.0, 48.0)
 	var frame_width := minf(width, maxf(1040.0, height * 1.75))
 	var left := (width - frame_width) * 0.5 + margin
@@ -359,6 +438,7 @@ func _layout() -> void:
 	_place(hint, left, score_top + score_height + 7.0, content_width, 18.0)
 	_place(tower, left, art_top, content_width, maxf(0.0, bottom - art_top))
 	tower.stack_headroom = tower.position.y
+	tower.grid_side_room = tower.position.x
 	tower.queue_redraw()
 	var room := bottom - score_top
 	var crystal_side := clampf(room * 0.29, 28.0, 116.0)

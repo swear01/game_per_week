@@ -52,6 +52,16 @@ func _run() -> void:
 		await _check_overlap("Golomb at %d points wide" % window_points.x, false)
 		_click(_center(score))
 		_check(run.step == 1, "Golomb score remains clickable after leaving a stack series")
+		for key in ["triangular", "rule90"]:
+			for stage in Growth.count():
+				if Growth.key(stage) == key:
+					run.stage = stage
+					break
+			run.step = 1000
+			game.call("_refresh")
+			var hit := await _check_overlap("%s at %d points wide" % [key, window_points.x], true)
+			_click(hit)
+			_check(run.step == 1001, key + " accepts exactly one click at the overlap")
 	print("Score overlap: %d layout checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
 

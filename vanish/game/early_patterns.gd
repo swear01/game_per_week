@@ -11,6 +11,8 @@ const SHADE := Color("#24201a")
 const OUTLINE := Color("#625744")
 const WHITE := Color("#e9e6dd")
 const INT_MAX := 0x7fffffffffffffff
+const GRID_PITCH := 12.0
+const GRID_CELL := 9.0
 const PRIME_BASES := [2, 325, 9375, 28178, 450775, 9780504, 1795265022]
 
 static func draw(c: CanvasItem, key: String, now: int, before: int, e: float, a: Rect2) -> void:
@@ -19,7 +21,7 @@ static func draw(c: CanvasItem, key: String, now: int, before: int, e: float, a:
 		"wave": wave(c, now, before, e, a)
 		"log_add": log_add(c, now, a)
 		"triangular": triangular(c, now, before, e, a)
-		"rule90": rule90(c, now, a)
+		"rule90": rule90(c, now, before, e, a)
 		"primes": primes(c, now, a)
 		"lattice_circle": lattice(c, now, before, e, a)
 		"sandpile": sandpile(c, now, before, e, a)
@@ -238,69 +240,111 @@ static func log_add(c: CanvasItem, now: int, a: Rect2) -> void:
 		var jump := step == now or len != Growth._bit_length(step - 1)
 		_box(c, a.get_center().x - count * bw / 2.0 + i * bw, y - 5.0 - h, bw - 1.0, h, INK if jump else DIM)
 
-# One dot per press, with a score bonus of T_k when row k finishes.
-static func triangular(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> void:
-	var completed := _tri_root(now)
-	var filled := now - _tri(completed)
-	var newest_row := maxi(1, completed + int(filled > 0))
-	var burst := now > 0 and filled == 0
-	var fill := e if before < now else 1.0
-	var row_ink := DIM.lerp(INK, smoothstep(0.45, 1.0, fill)) if burst else DIM
-	var height := minf(144.0, a.size.y * 0.84)
-	var span := minf(a.size.x * 0.86, height * 1.55)
-	var pitch := minf(18.0, minf(height, span) / newest_row)
-	var center := a.get_center().x
-	var diagram_bottom := a.end.y - 2.0
-	var top := diagram_bottom - height
-	if pitch >= 5.0:
-		top = diagram_bottom - newest_row * pitch
-		for row in range(1, newest_row + 1):
-			var length := row if row <= completed else filled
-			var left := center - row * pitch * 0.5
-			var y := top + (row - 1) * pitch
-			var side := pitch - 2.0
-			for col in range(row):
-				var at := Vector2(left + col * pitch + 1.0, y + 1.0)
-				if row == newest_row and col == length - 1:
-					c.draw_rect(Rect2(at, Vector2.ONE * side), SHADE)
-					if fill > 0.0:
-						c.draw_rect(Rect2(at, Vector2(side * fill, side)), INK)
-				else:
-					var ink := SHADE if col >= length else (row_ink if row == newest_row else DIM)
-					c.draw_rect(Rect2(at, Vector2.ONE * side), ink)
-	else:
-		# Preserve the full triangular profile as the lower rows approach equal width.
-		# Each strip samples a real row, including the exact newest row at the base.
-		var rows := clampi(floori(height / 4.0), 2, 32)
-		var spacing := height / rows
-		var cell := span / newest_row
-		for i in range(rows):
-			var row := 1 + i * (newest_row - 1) / (rows - 1)
-			var length := row if row <= completed else filled
-			var left := center - row * cell * 0.5
-			var y := top + i * spacing
-			var bar_height := maxf(1.0, spacing - 1.5)
-			var latest := row == newest_row
-			var width := (length - (1.0 - fill if latest else 0.0)) * cell
-			if width < row * cell:
-				c.draw_rect(Rect2(left, y, row * cell, bar_height), SHADE)
-			c.draw_rect(Rect2(left, y, width, bar_height), row_ink if latest else DIM)
+# Keep the same bottom anchor until the newest row is about to leave the
+# viewport. After that, only the view moves. Use offsets from the newest row
+# so even the int64 end of Rule 90 retains exact grid coordinates.
+static func _grid_front(a: Rect2, row: int, previous_row: int, motion: float) -> float:
+	var capacity := maxi(0, floori(a.size.y / GRID_PITCH) - 1)
+	var scroll := maxi(0, row - capacity)
+	var previous_scroll := maxi(0, previous_row - capacity)
+	var visible_index := float(row - scroll) + float(scroll - previous_scroll) * (1.0 - motion)
+	return a.end.y - (visible_index + 1.0) * GRID_PITCH
 
-# Row r of Rule 90 from one lit cell: cell (r, x) is lit iff C(r, (r+x)/2) is odd, i.e. j & r == j.
-# Once the triangle outgrows the stage the window clings to the newest row's left corner (the centre of a wide row is mostly empty).
-static func rule90(c: CanvasItem, now: int, a: Rect2) -> void:
-	var p := clampf(floorf(minf(a.size.x / (2.0 * now + 3.0), a.size.y / (now + 1.0))), 4.0 if a.size.x >= 240.0 else 3.0, 12.0)
-	var cols := clampi(int(a.size.x / p), 1, 120)
-	var rows := mini(clampi(int(a.size.y / p), 1, 68), cols)
-	var lo := maxi(0, now - rows + 1)
-	var used := mini(int(a.size.x / p), 2 * mini(now, 60) + 1)
-	var left := a.get_center().x - used * p * 0.5
-	for offset in range(now - lo, -1, -1):
+static func _grid_square(c: CanvasItem, a: Rect2, x: float, y: float, ink: Color) -> void:
+	var block := Rect2(roundf(x - GRID_CELL * 0.5), roundf(y), GRID_CELL, GRID_CELL).intersection(a)
+	if block.has_area():
+		c.draw_rect(block, ink)
+
+static func _triangle_tip(offset: int, row: int) -> float:
+	return (float(offset) - float(row - 1) * 0.5) * GRID_PITCH * (-1.0 if row % 2 == 0 else 1.0)
+
+static func _triangle_pan(a: Rect2, offset: int, row: int) -> float:
+	var tip := _triangle_tip(offset, row)
+	var margin := maxf(0.0, a.size.x * 0.5 - GRID_PITCH * 1.5)
+	return tip - clampf(tip, -margin, margin)
+
+# One square per press. Adjacent rows meet on the same side, so a very wide
+# row can be followed across the viewport without jumping to its far end.
+static func triangular(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> void:
+	if now == 0:
+		return
+	var completed := _tri_root(now)
+	var remaining := now - _tri(completed)
+	var latest_row := completed if remaining == 0 else completed + 1
+	var placed := latest_row if remaining == 0 else remaining
+	var active := before < now
+	var previous_row := latest_row - 1 if placed == 1 and latest_row > 1 else latest_row
+	var previous_tip := previous_row - 1 if previous_row != latest_row else maxi(0, placed - 2)
+	var camera_e := smoothstep(0.35, 1.0, e) if active else 1.0
+	var front := _grid_front(a, latest_row - 1, previous_row - 1, camera_e)
+	var pan := lerpf(_triangle_pan(a, previous_tip, previous_row), _triangle_pan(a, placed - 1, latest_row), camera_e)
+	var reach := mini(latest_row - 1, floori((a.end.y - front) / GRID_PITCH))
+	var burst := active and remaining == 0
+	var release := smoothstep(0.22, 0.44, e) * (1.0 - smoothstep(0.72, 1.0, e)) if burst else 0.0
+	var wave := lerpf(-0.20, 1.20, smoothstep(0.20, 0.90, e))
+	var extent := maxi(1, mini(latest_row - 1, floori(a.size.y / GRID_PITCH) - 1))
+	for offset in range(reach, -1, -1):
+		var row := latest_row - offset
+		var length := row if offset > 0 else placed
+		var y := front + offset * GRID_PITCH
+		# The bonus counts the whole completed triangle. Sweep its existing
+		# rows from the finishing row toward the original point.
+		var pulse := 1.0 - smoothstep(0.0, 0.32, absf(float(offset) / extent - wave))
+		var impulse := release * maxf(0.30, pulse)
+		var left := a.get_center().x - pan - float(row - 1) * GRID_PITCH * 0.5
+		var first := maxi(0, floori((a.position.x - left) / GRID_PITCH))
+		var last := mini(row - 1, ceili((a.end.x - left) / GRID_PITCH))
+		for col in range(first, last + 1):
+			var ordinal := col if row % 2 == 1 else row - 1 - col
+			if ordinal >= length:
+				continue
+			var x := left + col * GRID_PITCH
+			var ink := DIM.lerp(WHITE, impulse)
+			if offset == 0 and ordinal == placed - 1 and active:
+				ink.a = smoothstep(0.0, 0.5, e)
+			_grid_square(c, a, x, y, ink)
+	if release > 0.05:
+		var center := a.get_center().x - pan
+		var y := front + GRID_CELL * 0.5
+		var half_row := float(latest_row - 1) * GRID_PITCH * 0.5
+		var middle_cell := center - (GRID_PITCH * 0.5 if latest_row % 2 == 0 else 0.0)
+		_triangle_spark(c, a, Vector2(middle_cell, y), Vector2.UP, e, release)
+		for side: int in [-1, 1]:
+			_triangle_spark(c, a, Vector2(center + side * half_row, y), Vector2(side * 0.88, -0.47), e, release)
+			if latest_row > 1:
+				var lower_edge := center + side * (half_row - GRID_PITCH * 0.5)
+				_triangle_spark(c, a, Vector2(lower_edge, y + GRID_PITCH), Vector2(side * 0.88, 0.47), e, release)
+
+static func _triangle_spark(c: CanvasItem, a: Rect2, source: Vector2, direction: Vector2, e: float, release: float) -> void:
+	var travel := smoothstep(0.18, 0.95, e)
+	var tip := source + direction * (GRID_CELL * 0.72 + 15.0 * travel)
+	var tail := tip + direction * (GRID_CELL + 2.0 * travel)
+	var inset := a.grow(-1.0)
+	if a.has_point(source) and inset.has_point(tip) and inset.has_point(tail):
+		c.draw_line(tip, tail, Color(WHITE, release * 0.87), 1.8, true)
+
+# Rule 90 from one lit cell. Cell j of row r sits at column 2j−r and
+# lights exactly when j is a bit-subset of r. Once the two endpoints
+# would both leave the viewport, follow the actual left edge.
+static func rule90(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> void:
+	var active := before < now
+	var camera_e := smoothstep(0.35, 1.0, e) if active else 1.0
+	var front := _grid_front(a, now, before, camera_e)
+	var edge_limit := maxi(0, floori(a.size.x * 0.5 / GRID_PITCH) - 2)
+	var live_left := a.get_center().x - (float(mini(now, edge_limit)) + ((1.0 - camera_e) if active and now > edge_limit else 0.0)) * GRID_PITCH
+	var reach := mini(now, floori((a.end.y - front) / GRID_PITCH))
+	for offset in range(reach, -1, -1):
 		var row := now - offset
-		var y := a.end.y - (offset + 1) * p
-		for j in range(mini(row, (cols - 1 - offset) / 2) + 1):
+		var y := front + offset * GRID_PITCH
+		var left := live_left + offset * GRID_PITCH
+		var first := maxi(0, floori((a.position.x - left) / (2.0 * GRID_PITCH)))
+		var last := mini(row, ceili((a.end.x - left) / (2.0 * GRID_PITCH)))
+		var ink := INK
+		if offset == 0 and active:
+			ink.a = smoothstep(0.0, 0.65, e)
+		for j in range(first, last + 1):
 			if (row & j) == j:
-				_box(c, left + (offset + 2 * j) * p, y, p - 1.0, p - 1.0, INK if offset == 0 else DIM)
+				_grid_square(c, a, left + 2.0 * GRID_PITCH * j, y, ink)
 
 # The step grid: primes are the full bright cells (each adds its own number), other steps are small notes.
 static func primes(c: CanvasItem, now: int, a: Rect2) -> void:

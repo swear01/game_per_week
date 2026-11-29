@@ -644,6 +644,16 @@ func advance() -> void:
 	step = 0
 	_discount = next_discount
 
+func jump_to_stage(index: int) -> bool:
+	if index < 0 or index >= Growth.count():
+		return false
+	reset()
+	# Rebuild prices and records by settling each prerequisite exactly at its gate.
+	while stage < index:
+		step = target()
+		advance()
+	return true
+
 func reset() -> void:
 	_previous_fee = ""
 	_carried_log = NO_LOG
