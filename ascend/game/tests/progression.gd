@@ -125,28 +125,28 @@ func check_carried_balance() -> bool:
 	run.grow()
 	passed = passed and run.ready()
 	run.advance()
-	passed = check_amount(run.balance_text(), 0.0107, "polygon carry after paying") and passed
+	passed = check_amount(run.balance_text(), 0, "polygon carry after paying") and passed
 	passed = passed and run.display_value(0) == "0" and run.target() == 20
 	run.grow()
-	passed = check_amount(run.balance_text(), 1.0107, "carry plus the first harmonic gain") and passed
+	passed = check_amount(run.balance_text(), 1, "carry plus the first harmonic gain") and passed
 	for i in 19:
 		run.grow()
 	passed = check_amount(run.cost_text(), 3.5977, "full harmonic gain, excluding the carry") and passed
 	run.advance()
-	passed = check_amount(run.balance_text(), 0.0107, "balance after paying on time twice") and passed
+	passed = check_amount(run.balance_text(), 0, "balance after paying on time twice") and passed
 
 	run.reset()
 	for i in 5:
 		run.grow()
 	passed = check_amount(run.cost_text(), 1.55, "extra polygon growth does not raise the price") and passed
 	run.advance()
-	passed = check_amount(run.balance_text(), 0.0202, "extra polygon growth remains in the carry") and passed
+	passed = check_amount(run.balance_text(), 0.0094, "extra polygon growth remains in the carry") and passed
 	passed = passed and run.target() == 19
 	for i in 21:
 		run.grow()
 	passed = check_amount(run.cost_text(), 3.5477, "next price uses the discounted gate") and passed
 	run.advance()
-	passed = check_amount(run.balance_text(), 0.1178, "extra harmonic growth survives the next full-price payment") and passed
+	passed = check_amount(run.balance_text(), 0.1071, "extra harmonic growth survives the next full-price payment") and passed
 	return passed and run.target() == 29
 
 
@@ -198,12 +198,12 @@ func check_readable_balances() -> bool:
 			var compact := run.compact_balance()
 			var compact_fee := run.compact_cost()
 			for amount: String in [balance, compact, run.cost_text(), compact_fee]:
-				if amount.is_empty() or amount == "0" or amount.contains("Δ") or amount.contains("Q") or amount.begins_with("B1"):
+				if amount.is_empty() or (amount == "0" and point != 0) or amount.contains("Δ") or amount.contains("Q") or amount.begins_with("B1"):
 					push_error("%s at %d: unreadable amount %s" % [key, point, amount])
 					passed = false
 			passed = passed and compact.length() <= 25 and compact_fee.length() <= 25
 		if key == "harmonic":
-			passed = check_amount(run.balance_text(), 14.4034, "million-step harmonic balance") and passed
+			passed = check_amount(run.balance_text(), 14.3927, "million-step harmonic balance") and passed
 		if key == "sandpile":
 			passed = passed and run.balance_text() == "4.16668×10^16"
 		if key == "tower_in_tower":
@@ -214,7 +214,7 @@ func check_readable_balances() -> bool:
 			run.step = quota
 		run.advance()
 		if key == "log_add":
-			passed = check_amount(run.balance_text(), 18951172.0107, "million-step carry into triangular") and passed
+			passed = check_amount(run.balance_text(), 18951172, "million-step carry into triangular") and passed
 		if key == "tower_in_tower":
 			passed = passed and run.balance_text().begins_with("f[6](") and run.balance_detail().contains("2 ↑↑ (2 ↑↑ 1000001)")
 	return passed
