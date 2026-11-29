@@ -6,6 +6,8 @@ const Growth = preload("res://growth.gd")
 const Tower = preload("res://tower.gd")
 const I18n = preload("res://i18n.gd")
 const THEME_MUSIC: AudioStreamOggVorbis = preload("res://music/ascend_theme.ogg")
+# Sound -> volume in dB, kept under the music (-8 dB); the tap is the softest since it repeats.
+const SFX_DB := {"tap": -18.0, "ready": -12.0, "leap": -10.0, "ascend": -9.0, "menu": -12.0, "deny": -10.0}
 const WHITE := Color("#f0eee6")
 const GOLD := Color("#e4cfa0")
 const MUTED := Color("#a4a096")
@@ -58,9 +60,12 @@ var surge_tween: Tween
 @onready var menu_jump: Button = $Menu/Panel/Body/Jump
 @onready var menu_language: Button = $Menu/Panel/Body/Language
 @onready var menu_music: Button = $Menu/Panel/Body/Music
+@onready var menu_sfx: Button = $Menu/Panel/Body/Sfx
 @onready var menu_quit: Button = $Menu/Panel/Body/Quit
 var music := AudioStreamPlayer.new()
 var music_on := false
+var sfx := {} # name -> AudioStreamPlayer
+var sfx_on := false
 @onready var cheats: ColorRect = $Cheats
 @onready var cheat_back: Button = $Cheats/Body/Header/Back
 @onready var cheat_scroll: ScrollContainer = $Cheats/Body/Scroll
@@ -80,6 +85,14 @@ func _ready() -> void:
 	# play leaks it. Start a moment in, only in the running game (not scenes tests embed),
 	# and stop before quitting.
 	music_on = I18n.music_on() and get_tree().current_scene == self
+	for key: String in SFX_DB:
+		var player := AudioStreamPlayer.new()
+		player.stream = load("res://sfx/%s.ogg" % key)
+		player.volume_db = SFX_DB[key]
+		player.max_polyphony = 4
+		add_child(player)
+		sfx[key] = player
+	sfx_on = I18n.sfx_on() and get_tree().current_scene == self # embedded test scenes stay silent too
 	_label_music()
 	get_tree().create_timer(1.0).timeout.connect(func() -> void:
 		if music_on and not music.playing:
@@ -225,7 +238,10 @@ func _setup_menu() -> void:
 	menu_language.pressed.connect(func() -> void:
 		_set_language("en" if _chinese() else "zh_TW")
 		menu_language.grab_focus())
-	menu_music.pressed.connect(func() -> void: _set_music(not music_on))
+	menu_music.pressed.connect(func() -> void:
+		_set_music(not music_on)
+		_play("menu"))
+	menu_sfx.pressed.connect(func() -> void: _set_sfx(not sfx_on))
 	menu_quit.pressed.connect(_quit)
 
 func _notification(what: int) -> void:
@@ -234,6 +250,8 @@ func _notification(what: int) -> void:
 
 func _quit() -> void:
 	music.stop()
+	for player: AudioStreamPlayer in sfx.values():
+		player.stop()
 	await get_tree().create_timer(0.2).timeout
 	get_tree().quit()
 
@@ -249,6 +267,22 @@ func _set_music(on: bool, remember := true) -> void:
 
 func _label_music() -> void:
 	menu_music.text = tr("音樂：開") if music_on else tr("音樂：關")
+	menu_sfx.text = tr("音效：開") if sfx_on else tr("音效：關")
+
+func _set_sfx(on: bool, remember := true) -> void:
+	sfx_on = on
+	if not on:
+		for player: AudioStreamPlayer in sfx.values():
+			player.stop()
+	if remember:
+		I18n.save_sfx(on)
+	_label_music()
+	_play("menu")
+
+func _play(key: String, pitch := 1.0) -> void:
+	if sfx_on:
+		sfx[key].pitch_scale = pitch
+		sfx[key].play()
 
 func _chinese() -> bool:
 	return TranslationServer.get_locale().begins_with("zh")
@@ -308,10 +342,12 @@ func _open_menu() -> void:
 	advance.focus_mode = Control.FOCUS_NONE
 	_fill_menu()
 	menu.show()
+	_play("menu")
 	menu_resume.grab_focus()
 
 func _close_menu() -> void:
 	menu.hide()
+	_play("menu", 0.84)
 	_restore_play_focus()
 
 func _setup_cheats() -> void:
@@ -375,7 +411,12 @@ func _grow_from_button() -> void:
 func _grow_once(origin := Vector2.INF) -> void:
 	if run.won:
 		return
+	var was_affordable := run.ready()
 	run.grow()
+	if run.ready() and not was_affordable:
+		_play("ready")
+	else:
+		_play("tap", randf_range(0.94, 1.06))
 	_refresh()
 	if not origin.is_finite():
 		var rect := score.get_global_rect()
@@ -416,11 +457,14 @@ func _advance_once() -> void:
 			return
 		run.reset()
 	elif run.ready():
+		var skipping := run.can_skip()
 		run.advance()
+		_play("ascend" if run.won else "leap", 1.12 if skipping else 1.0)
 		if run.won:
 			replay_locked = true
 			get_tree().create_timer(0.75).timeout.connect(_unlock_replay)
 	else:
+		_play("deny")
 		return
 	_clear_gains()
 	_refresh()
