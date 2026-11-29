@@ -14,6 +14,8 @@ const EN := {
 	"繼續遊戲": "Resume",
 	"跳關": "Jump to series",
 	"離開遊戲": "Quit",
+	"音樂：開": "Music: On",
+	"音樂：關": "Music: Off",
 	"數列詳情": "Series details",
 	"空白鍵": "Space",
 	"整局完成度": "Run progress",
@@ -166,6 +168,17 @@ static func save(locale: String) -> void:
 	var config := ConfigFile.new()
 	config.load(SETTINGS)
 	config.set_value("game", "locale", locale)
+	config.save(SETTINGS)
+
+static func music_on() -> bool:
+	var config := ConfigFile.new()
+	config.load(SETTINGS)
+	return bool(config.get_value("game", "music", true))
+
+static func save_music(on: bool) -> void:
+	var config := ConfigFile.new()
+	config.load(SETTINGS)
+	config.set_value("game", "music", on)
 	config.save(SETTINGS)
 
 static func t(id: String) -> String:
