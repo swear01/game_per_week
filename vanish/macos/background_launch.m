@@ -7,6 +7,10 @@
 static void initialize(void *unused, GDExtensionInitializationLevel level) {
     if (NSApp == nil) {
         if (level == GDEXTENSION_INITIALIZATION_CORE) {
+            if (![NSProcessInfo.processInfo.arguments containsObject:@"--headless"]) {
+                fputs("Cannot guard focus before the macOS application exists.\n", stderr);
+                exit(EXIT_FAILURE);
+            }
             puts("Vanish background launch guard loaded");
         }
         return;

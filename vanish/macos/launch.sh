@@ -25,6 +25,7 @@ fi
 support=$(CDPATH= cd "$(dirname "$0")" && pwd)
 stage=$(mktemp -d "${TMPDIR:-/tmp}/vanish-play.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
+trap 'exit 1' HUP INT TERM
 mkdir "$stage/build" "$stage/game"
 # Keep generated binaries and the extension registry out of the source project.
 rsync -a --exclude='/.godot' "$game_dir/" "$stage/game/"
@@ -43,7 +44,7 @@ if ! grep -Fxq 'Vanish background launch guard loaded' "$stage/preflight.log"; t
     exit 1
 fi
 
-# If the launching terminal is closed, the game may survive it and still need its files.
-trap - EXIT
+# The waiter owns the snapshot until the game exits, even if its terminal closes.
+# open inherits these dispositions. Ordinary launch failures still run the EXIT cleanup.
+trap '' HUP INT TERM
 /usr/bin/open -g -n -W -a "$app" --args --path "$stage/game" "$@"
-rm -rf "$stage"

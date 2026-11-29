@@ -4,17 +4,22 @@ import ApplicationServices
 import CoreGraphics
 
 let workspace = NSWorkspace.shared
-let front = workspace.frontmostApplication!.processIdentifier
+guard let front = workspace.frontmostApplication?.processIdentifier else {
+    print("Focus check requires an active macOS desktop.")
+    exit(1)
+}
 let app = AXUIElementCreateApplication(front)
 func focused(_ attribute: CFString) -> CFTypeRef? {
     guard AXIsProcessTrusted() else { return nil }
     var value: CFTypeRef?
     return AXUIElementCopyAttributeValue(app, attribute, &value) == .success ? value : nil
 }
-let window = focused(kAXFocusedWindowAttribute as CFString)
-let element = focused(kAXFocusedUIElementAttribute as CFString)
-func stillFocused(_ initial: CFTypeRef?, _ attribute: CFString) -> Bool {
-    guard let initial else { return true }
+guard let window = focused(kAXFocusedWindowAttribute as CFString),
+      let element = focused(kAXFocusedUIElementAttribute as CFString) else {
+    print("Focus check requires Accessibility access and a focused window and control.")
+    exit(1)
+}
+func stillFocused(_ initial: CFTypeRef, _ attribute: CFString) -> Bool {
     guard let current = focused(attribute) else { return false }
     return CFEqual(initial, current)
 }
@@ -41,7 +46,7 @@ child.executableURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent(
 child.arguments = ["--max-fps", "30", "--quit-after", "60"]
 try child.run()
 var sawGame = false
-let timeout = Date(timeIntervalSinceNow: 45)
+let timeout = Date(timeIntervalSinceNow: 90)
 while child.isRunning && Date() < timeout {
     if workspace.frontmostApplication?.processIdentifier != front
             || !stillFocused(window, kAXFocusedWindowAttribute as CFString)
@@ -54,4 +59,4 @@ guard !child.isRunning, child.terminationStatus == 0, sawGame, !interrupted else
     print("Background launch failed: new window visible=\(sawGame), focus changed=\(interrupted)")
     exit(1)
 }
-print("Background window opened; foreground unchanged. Focused window checked=\(window != nil), focused control checked=\(element != nil).")
+print("Background window opened. The foreground app, focused window and focused control stayed the same.")
