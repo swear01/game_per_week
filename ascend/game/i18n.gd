@@ -27,7 +27,7 @@ const EN := {
 	"本系 %d / %d 下%s": "This series %d / %d steps%s",
 	"本系跨過 %s 可跳過下一系": "Pass %s in this series to skip the next one",
 	"上系 %s　%s": "Previous: %s  %s",
-	"畫面數字以 10 為底取近似值；10↑^(r) k 表示 r 個箭頭。": "On-screen numbers are base-10 approximations; 10↑^(r) k means r arrows.",
+	"畫面數字以 10 為底取近似值；f[α](n) 是快速成長階層第 α 層在第 n 步，α 愈大長得愈快。": "On-screen numbers are base-10 approximations; f[α](n) is level α of the fast-growing hierarchy at step n, and a larger α grows faster.",
 	# Balance details
 	"P 是上系紀錄。每一下，圖的頂點額度再加 1。": "P is the previous series' record. Each step adds 1 to the graph's vertex budget.",
 	"1 + %d×[%d 為質數]": "1 + %d×[%d is prime]",

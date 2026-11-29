@@ -18,7 +18,7 @@ func _initialize() -> void:
 		passed = passed and run.balance_text() == balance
 		var target := run.target()
 		if Growth.key(stage) == "busy_beaver":
-			passed = passed and run.cost_text().contains("SSCG")
+			passed = passed and run.cost_text().contains("f[SVO](7)")
 			passed = passed and run.balance_detail().contains("躍遷價 = 47,176,870 + 108×(")
 			passed = passed and run.balance_detail().contains("(SSCG(TREE(3) + 7) − SSCG(TREE(3))) + 7×(")
 
@@ -38,7 +38,7 @@ func _initialize() -> void:
 		if Growth.key(stage) == "graphs":
 			passed = passed and run.balance_text() == "1.79799×10^951" and run.cost_text() == run.balance_text()
 		if Growth.key(stage) == "tower":
-			passed = passed and run.balance_text().begins_with("10↑↑")
+			passed = passed and run.balance_text().begins_with("f[4](")
 		if stage + 1 < Growth.count():
 			var quote := run.next_price()
 			var cost := run.next_target()
@@ -207,7 +207,7 @@ func check_readable_balances() -> bool:
 		if key == "sandpile":
 			passed = passed and run.balance_text() == "4.16668×10^16"
 		if key == "tower_in_tower":
-			passed = passed and run.compact_balance().contains("↑↑")
+			passed = passed and run.compact_balance().begins_with("f[6](")
 		if key == "busy_beaver":
 			passed = passed and run.compact_cost().contains("×")
 		if key not in ["log_add", "plane_partitions", "tower_in_tower"]:
@@ -216,7 +216,7 @@ func check_readable_balances() -> bool:
 		if key == "log_add":
 			passed = check_amount(run.balance_text(), 18951172.0107, "million-step carry into triangular") and passed
 		if key == "tower_in_tower":
-			passed = passed and run.balance_text().contains("↑↑") and run.balance_detail().contains("2 ↑↑ (2 ↑↑ 1000001)")
+			passed = passed and run.balance_text().begins_with("f[6](") and run.balance_detail().contains("2 ↑↑ (2 ↑↑ 1000001)")
 	return passed
 
 func check_last_increments() -> bool:
@@ -271,20 +271,20 @@ func check_last_increments() -> bool:
 				passed = passed and run.last_increment_text() == "55"
 			"conway":
 				run.step = 1
-				passed = passed and run.last_increment_text() == "3 → 3 → 2 → 3"
+				passed = passed and run.last_increment_text() == "f[ω²](1)"
 				passed = passed and run.balance_detail().contains("G(78)")
 			"busy_beaver":
 				run.step = 108
-				passed = passed and run.last_increment_text().contains("SSCG")
+				passed = passed and run.last_increment_text().contains("f[SVO](7)")
 				passed = passed and run._numeric_increment(stage, 108, "") == 47176763.0
 			"rayo":
 				run.step = 1000000
-				passed = passed and run.last_increment_text() == "Rayo(999999)"
-				passed = passed and run.balance_text() == "Rayo(1000000)"
+				passed = passed and run.last_increment_text() == "f[Ω](999999)"
+				passed = passed and run.balance_text() == "f[Ω](1000000)"
 			"square", "growing_power", "tower":
 				# Adjacent tower layers: the increment is about the new term, never ≥0.
 				run.step = {"square": 22, "growing_power": 9, "tower": 5}[Growth.key(stage)]
-				passed = _expect(run.last_increment_text().begins_with("10^"), "%s increment %s" % [Growth.key(stage), run.last_increment_text()]) and passed
+				passed = _expect(run.last_increment_text().begins_with("f["), "%s increment %s" % [Growth.key(stage), run.last_increment_text()]) and passed
 		run.step = gate
 		run.advance()
 	return passed
@@ -294,6 +294,8 @@ func check_public_amounts(run: Run, scenario: String) -> bool:
 	var valid := true
 	for amount in [run.balance_text(), run.compact_balance(), run.cost_text(), run.compact_cost(), run.last_increment_text()]:
 		var token := String(amount).replace("×10^−", "×10^")
+		if _is_late_form(token):
+			continue
 		if token.is_empty() or token.contains("+") or token.contains("−") or token.contains("-") or token.contains("Δ") or token.contains("Q") or token.contains("(P") or token.begins_with("B1") or token.contains("≈") or token.contains("…"):
 			push_error("%s: calculation leaked into HUD (%s)" % [scenario, amount])
 			valid = false
@@ -313,6 +315,9 @@ func check_leap_display(run: Run, stage: int, tap: int, gate: Dictionary, before
 		return false
 	if Growth.key(stage) in Magnitudes.LATE_RUNGS:
 		for shown in [run.balance_text(), run.cost_text(), run.compact_balance(), run.compact_cost(), run.last_increment_text()]:
+			if not _is_late_form(shown) and not _is_plain_sci(shown):
+				push_error("%s tap %d: %s is neither plain scientific nor f[α](n)" % [Growth.key(stage), tap, shown])
+				return false
 			if shown.length() > 24:
 				push_error("%s tap %d: %s is too long" % [Growth.key(stage), tap, shown])
 				return false
@@ -320,6 +325,16 @@ func check_leap_display(run: Run, stage: int, tap: int, gate: Dictionary, before
 			push_error("%s tap %d: balance %s does not exceed the previous tap" % [Growth.key(stage), tap, run.balance_text()])
 			return false
 	return true
+
+
+# The one late grammar: [k×]f[α](n), α from Magnitudes.LEVELS, n the step.
+func _is_late_form(text: String) -> bool:
+	var re := RegEx.create_from_string("^([0-9]+×)?f\\[(%s)\\]\\([0-9]+\\)$" % "|".join(Magnitudes.LEVELS.map(func(l: String) -> String: return l.replace("^", "\\^").replace("+", "\\+"))))
+	return re.search(text) != null
+
+
+func _is_plain_sci(text: String) -> bool:
+	return RegEx.create_from_string("^[0-9.]+(×10\\^−?[0-9]+)?$|^10\\^[0-9]+$").search(text) != null
 
 
 func check_large_carry() -> bool:
@@ -345,7 +360,7 @@ func check_large_carry() -> bool:
 	run.advance()
 	var carried := run.balance_text()
 	run.grow()
-	passed = passed and carried.begins_with("TREE(") and run.balance_text() == carried
+	passed = passed and carried.begins_with("f[Γ₀](") and run.balance_text() == carried
 	passed = passed and run.balance_detail().contains("TREE(1003) − TREE(3)")
 	return passed
 
@@ -401,7 +416,7 @@ func check_decimal_scale() -> bool:
 	passed = _expect(price == "10^(9.09807×10^22)", "2^(2^78) reads %s" % price) and passed
 	passed = _expect(Scale.text(Scale.tower2(Scale.num(5.0))) == "2.00353×10^19728", "2↑↑5") and passed
 	var power := Scale.text(Magnitudes.of(_stage_index("growing_power"), 78))
-	passed = _expect(power == "10^(2.69307×10^116)", "growing_power n78 reads %s" % power) and passed
+	passed = _expect(power == "f[3](78)", "growing_power n78 reads %s" % power) and passed
 	var banned := ["≈", "…", "Δ", "Q"]
 	var run := Run.new()
 	var stage_count := Growth.count()
