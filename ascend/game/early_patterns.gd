@@ -772,8 +772,17 @@ static func plane(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> v
 	if tapping:
 		u = lerpf(short_side / (2.0 * _plane_span(s - 1, short_side) + 6.0), u, e)
 	u = minf(14.0, u)
-	var v := u * 0.7
+	var v := u # a true cube: the side edge is as long as the top diamond's side (u * 1.118) at 2:1, 0.7 read as flat tiles
 	var origin := a.get_center()
+	# Last tap's newest cube cools white -> gold, and a layer that just closed cools gold -> dim, instead of snapping.
+	var cool := 1.0 - e if tapping else 0.0
+	var closing := tapping and rem == 0
+	var prev := Vector2i(d - 2, 1) if rem == 0 else (Vector2i(d - 1, 0) if rem == 1 else Vector2i(-1, -1))
+	if rem >= 2:
+		var pi := 0
+		while _diagonal_start(d, pi + 1) <= rem - 2:
+			pi += 1
+		prev = Vector2i(pi, rem - 2 - _diagonal_start(d, pi))
 	# Above the horizontal cut at d - span, the column height is span - i - j.
 	for sum in range(span + 1):
 		for i in range(sum + 1):
@@ -785,6 +794,11 @@ static func plane(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> v
 			if z <= 0.0:
 				continue
 			var face := WHITE if newest else (INK if fresh else DIM)
+			if tapping and not newest:
+				if closing and not fresh:
+					face = DIM.lerp(INK, cool) # the layer that just closed
+				if prev == Vector2i(i, j):
+					face = face.lerp(WHITE, cool)
 			if newest and tapping:
 				var lift := (1.0 - e) * 4.0
 				_plane_prism(c, origin, u, v, i, j, 0.0, z - 1.0, DIM)
