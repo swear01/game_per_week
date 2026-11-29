@@ -1,0 +1,6 @@
+[configuration]
+entry_symbol = "vanish_background_launch"
+compatibility_minimum = "4.7"
+
+[libraries]
+macos = "res://macos_launch/background_launch.dylib"
