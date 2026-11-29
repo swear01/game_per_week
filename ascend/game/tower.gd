@@ -117,15 +117,10 @@ func _shape(count: int, now: int, before: int, e: float) -> void:
 # Semicircle ledger: layer k is the half polygon with 2^k chords. Every layer so
 # far stays on screen, inscribed in the arc and fading with age; each tap pushes
 # the newest layer's new vertices out to the arc and fills the slivers it won.
-# Once chords go sub-pixel the layers merge into the arc (drawn gold), and an
-# inset shows the gap between arc and the last three layers, which keeps shrinking.
+# Once chords go sub-pixel the layers merge into the arc, which is then drawn gold.
 func _pi_vertex(c: Vector2, radius: float, k: int, j: int) -> Vector2:
 	var a := PI * (1.0 - float(j) / float(1 << k))
 	return c + Vector2(cos(a), -sin(a)) * radius
-
-# Radial gap, as a fraction of R, at angle m past a vertex of layer k (spacing d).
-func _pi_gap(d: float, m: float) -> float:
-	return 2.0 * sin(m * 0.5) * sin((d - m) * 0.5) / cos(m - d * 0.5)
 
 func _draw_circle(now: int, before: int, e: float) -> void:
 	var area := _area()
@@ -158,29 +153,6 @@ func _draw_circle(now: int, before: int, e: float) -> void:
 	if top == n and n > 0:
 		for j in range(1, prev.size(), 2):
 			draw_circle(prev[j], 2.5, WHITE.lerp(INK, 1.0 - e), true, -1.0, true)
-	if PI * radius / float(1 << n) < 8.0 and n >= 3:
-		_draw_gap_inset(Vector2(c.x, c.y - radius * 0.5), minf(area.size.x * 0.5, 150.0), n, e if animating else 1.0)
-
-# Gap between arc (top line) and layers n-2..n, magnified around the top vertex;
-# the newest profile morphs from the previous layer's to its own while tapping.
-func _draw_gap_inset(origin: Vector2, w: float, n: int, e: float) -> void:
-	var h := 30.0
-	var left := origin.x - w * 0.5
-	draw_rect(Rect2(left, origin.y - 6.0, w, h + 12.0), SHADE)
-	draw_line(Vector2(left, origin.y), Vector2(left + w, origin.y), INK, 1.2)
-	var span := PI / float(1 << (n - 2))
-	var scale := 1.0 / _pi_gap(span, span * 0.5)
-	for k in range(n - 2, n + 1):
-		var d := PI / float(1 << k)
-		var line := PackedVector2Array()
-		for i in range(0, 129):
-			var phi := span * (2.0 * i / 128.0 - 1.0)
-			var g := _pi_gap(d, fposmod(phi, d))
-			if k == n:
-				g = lerpf(_pi_gap(2.0 * d, fposmod(phi, 2.0 * d)), g, e)
-			line.append(Vector2(left + w * i / 128.0, origin.y + g * scale * h))
-		var age := float(n - k) - (1.0 - e if k < n else 0.0)
-		draw_polyline(line, Large._age_ink(age), 2.0 if age < 1.0 else 1.2, true)
 
 # Fixed slab size: slab k is unit/k (or unit/√k) thick, stacked on a fixed base
 # and let to grow upward without bound. Slabs thinner than a pixel merge into
