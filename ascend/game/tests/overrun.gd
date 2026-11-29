@@ -138,6 +138,8 @@ func _check_soft_edges(badge: String, frame: Image, area: Rect2i, top_only: bool
 	else:
 		rows.append(area.end.y - 2)
 	for y in rows:
+		if y < 0 or y >= frame.get_height():
+			continue
 		for x in range(maxi(area.position.x + 2, 0), mini(area.end.x - 2, frame.get_width())):
 			var c := frame.get_pixel(x, y)
 			if c.a > 0.6:

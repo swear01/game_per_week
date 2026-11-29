@@ -200,6 +200,9 @@ static func fade_rect(c: CanvasItem, r: Rect2, ink: Color, low: float, high: flo
 	r = Rect2(r.position.x, top, r.size.x, minf(r.end.y, high) - top)
 	if not r.has_area():
 		return
+	if width <= 0.0:
+		c.draw_rect(r, ink)
+		return
 	var cuts := [r.position.y, clampf(low + width, r.position.y, r.end.y), clampf(high - width, r.position.y, r.end.y), r.end.y]
 	for i in range(3):
 		var y0: float = cuts[i]
