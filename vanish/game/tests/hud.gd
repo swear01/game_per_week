@@ -12,7 +12,7 @@ func _run() -> void:
 	var game = Main.instantiate()
 	root.add_child(game)
 	await process_frame
-	_check(game.price.text == "1.55" and game.score.text == "1", "opening price and balance")
+	_check(game.price.text == "1.55" and game.score.text == "1.0000000000", "opening price and balance")
 	_key(KEY_ESCAPE)
 	_check(game.details.visible and game.detail_label.text.contains("F1"), "Esc opens the controls")
 	_key(KEY_SPACE)
@@ -22,9 +22,10 @@ func _run() -> void:
 	_key(KEY_ESCAPE)
 	_key(KEY_SPACE)
 	_check(not game.details.visible and game.gain.visible and game.gain.text.contains("+"), "grow shows the increment")
+	_check(game.score.text == "1.4142135624", "first polygon step rounds to ten decimal places")
 	game.run.step = 57
 	_key(KEY_SPACE)
-	_check(game.score.text.replace("\n", "").begins_with("1.57079632679489") and game.gain.text.contains("35"), "polygon stays decimal and gain remains visible at step 58")
+	_check(game.score.text == "1.5707963268" and game.gain.text.contains("35"), "polygon stays decimal and gain remains visible at step 58")
 	_check(not game.gain.text.contains("≈") and not game.price.text.contains("≈"), "ordinary rounding stays off the HUD")
 	_key(KEY_ENTER)
 	_check(game.run.stage == 1 and not game.gain.visible and game.stage_count.text.begins_with("2 /"), "leap clears the previous gain")
