@@ -239,11 +239,7 @@ func _refresh() -> void:
 	stage_count.text = "%d / %d" % [run.stage + 1, Growth.count()]
 	grow.accessibility_name = "成長，餘額 " + score_text
 	advance.accessibility_name = "Vanish" if last else "躍遷，扣除 " + cost
-	hint.text = ""
-	if run.stage == 0 and run.step == 0:
-		hint.text = "點一下"
-	elif skip:
-		hint.text = "躍遷將跳過" + Growth.title(run.stage + 1)
+	hint.text = "躍遷將跳過" + Growth.title(run.stage + 1) if skip else ""
 
 	progress_fraction = clampf(float(run.step) / maxf(1.0, float(target)), 0.0, 1.0)
 	progress.color = GOLD if ready else MUTED

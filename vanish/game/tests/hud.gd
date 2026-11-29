@@ -13,6 +13,7 @@ func _run() -> void:
 	root.add_child(game)
 	await process_frame
 	_check(game.price.text == "1.55" and game.score.text == "1.0000000000", "opening price and balance")
+	_check(game.hint.text.is_empty(), "opening has no instructional caption")
 	game.grow.grab_focus()
 	_key(KEY_SHIFT)
 	_check(not game.focus_mark.visible and game.run.step == 0, "Shift alone leaves the play screen alone")
