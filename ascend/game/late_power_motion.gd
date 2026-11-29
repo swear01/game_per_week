@@ -117,24 +117,9 @@ static func _bough(p, at: Vector2, angle: float, g: int, n: int, e: float, zoom:
 		_bough(p, to, angle + turn, g + 1, n, e, zoom)
 
 
-# A line clipped to the 72x25 grid (Liang-Barsky), `w` grid units thick.
+# A line `w` grid units thick; the diagram clips it to the area and fades it at the top and bottom.
 static func _bough_line(p, a: Vector2, b: Vector2, ink: Color, w: float) -> void:
-	var d := b - a
-	var lo := 0.0
-	var hi := 1.0
-	for side in [[-d.x, a.x], [d.x, 72.0 - a.x], [-d.y, a.y], [d.y, 25.0 - a.y]]:
-		if absf(side[0]) < 1e-9:
-			if side[1] < 0.0:
-				return
-		else:
-			var t: float = side[1] / side[0]
-			if side[0] < 0.0:
-				lo = maxf(lo, t)
-			else:
-				hi = minf(hi, t)
-	if lo >= hi:
-		return
-	p.canvas.draw_line(p.origin + (a + d * lo) * p.unit, p.origin + (a + d * hi) * p.unit, ink, maxf(0.8, w * p.unit), true)
+	p.line(p.origin + a * p.unit, p.origin + b * p.unit, ink, maxf(0.8, w * p.unit))
 
 
 # One storey of a power tower of 2s: a slab of two blocks.

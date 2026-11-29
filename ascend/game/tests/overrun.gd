@@ -113,6 +113,14 @@ func _check_tap(series: int, id: String, n: int, goal: int) -> void:
 	# pi and wave are camera crops that the product clips to the Tower on purpose.
 	if id not in ["pi", "wave"] and not bounds.encloses(drawn):
 		_fail(badge, "paint %s overflows its allowed bounds %s" % [drawn, bounds])
+	# Content that runs past the top or bottom must fade out there, never end on a hard edge.
+	# Exempt: pi and wave are camera crops; sandpile's base row sits on the area floor on purpose, not as overflow.
+	if id not in ["pi", "wave", "sandpile"] and series >= 14:
+		for frame in [settled, during, finished]:
+			_check_soft_edges(badge, frame, Rect2i(area), false)
+	if id in ["harmonic", "inverse_sqrt", "golomb"]:
+		for frame in [settled, during, finished]:
+			_check_soft_edges(badge, frame, Rect2i(Rect2(area.position.x - tower.grid_side_room, tower.position.y - tower.stack_headroom, area.size.x + 2.0 * tower.grid_side_room, 1.0)), true)
 	var before_ink := settled.get_used_rect() if expanding_grid else initial.get_used_rect()
 	var after_ink := finished.get_used_rect() if expanding_grid else final.get_used_rect()
 	if before_ink.size.x < 2 or before_ink.size.y < 2 or after_ink.size.x < 2 or after_ink.size.y < 2:
@@ -121,6 +129,22 @@ func _check_tap(series: int, id: String, n: int, goal: int) -> void:
 	var steady := finished.get_data() == idle.get_data() if expanding_grid else final.get_data() == idle.get_region(region).get_data()
 	if not steady:
 		_fail(badge, "the motif changes after settling with no input")
+
+# Opaque ink (any colour, dark seams included) on the outermost rows means something was cut by a line; a fade leaves them transparent.
+func _check_soft_edges(badge: String, frame: Image, area: Rect2i, top_only: bool) -> void:
+	var rows := [area.position.y + 1]
+	if top_only:
+		rows.append_array(range(area.position.y + 2, area.position.y + 6)) # Seams repeat every 5 px.
+	else:
+		rows.append(area.end.y - 2)
+	for y in rows:
+		if y < 0 or y >= frame.get_height():
+			continue
+		for x in range(maxi(area.position.x + 2, 0), mini(area.end.x - 2, frame.get_width())):
+			var c := frame.get_pixel(x, y)
+			if c.a > 0.6:
+				_fail(badge, "hard top/bottom cut at (%d, %d) %s: fade it instead" % [x, y, c])
+				return
 
 func _check_stack_baseline(series: int, id: String, goal: int) -> void:
 	tower.show_progress(series, 20, goal)
