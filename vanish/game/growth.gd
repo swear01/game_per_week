@@ -93,7 +93,7 @@ static func safe_target(stage: int, reduction: int) -> int:
 # Starting with 11² blocks keeps the price of square-only partitions above
 # the sandpile gate even with the three-tap discount.
 static func square_partition_size(step: int) -> int:
-	return 121 + step
+	return 121 + mini(step, INT_MAX - 121)
 
 
 static func value(stage: int, step: int) -> String:
@@ -478,6 +478,8 @@ static func _power_of_two(exponent: int) -> String:
 
 
 static func _tower(height: int) -> String:
+	if height < 0:
+		height = INT_MAX # n + 1 wrapped past INT_MAX
 	if height <= 4:
 		return ["1", "2", "4", "16", "65536"][height]
 	return "2 ↑↑ %d" % height

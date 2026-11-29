@@ -65,7 +65,7 @@ func _run() -> void:
 	game.run.stage = 21 # Single power tower, step 78 is 2↑↑79.
 	game.run.step = 78
 	game._refresh()
-	_check(game.score.text == "2↑↑79" and game.price.text == "2↑↑79", "tower magnitude appears without a formula or approximation prefix")
+	_check(game.score.text.begins_with("≥10↑↑") and game.price.text.begins_with("≥10↑↑") and not game.score.text.contains("2↑"), "tower magnitude is a decimal tower bound")
 	game.run.stage = game.Growth.count() - 1
 	game.run.step = game.run.target()
 	game._refresh()

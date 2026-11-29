@@ -254,9 +254,8 @@ func _clear_gains() -> void:
 		label.queue_free()
 
 func _float_gain(origin: Vector2) -> void:
-	var amount := run.last_increment_text().trim_prefix("≈")
 	var label := Label.new()
-	label.text = amount if amount.begins_with("≥") or amount == "—" else "+" + amount
+	label.text = _fit_amount(_gain_text, size.x - 16.0, 16)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_set_style(label, numeric_font, _font_size(numeric_font, label.text, size.x - 16.0, 22, 12), GOLD)
 	label.add_theme_constant_override("outline_size", 3)
@@ -411,7 +410,7 @@ func _toggle_details() -> void:
 	if run.stage == 0:
 		rule += "\n" + Growth.value(0, run.step)
 	var growth_info := "%s%s%s\n\n%s" % [rule, stage_record, comparison_line, run.balance_detail()]
-	detail_content = leap_info + "\n\n" + growth_info + "\n\n畫面數字依量級取近似值；≥ 表示已知下界。"
+	detail_content = leap_info + "\n\n" + growth_info + "\n\n畫面數字以 10 為底取近似值；≥ 表示已知下界；10↑^(r) k 表示 r 個箭頭。"
 	_layout_details(0)
 	details.show()
 
@@ -505,15 +504,29 @@ func _place(item: Control, x: float, y: float, width: float, height: float) -> v
 	item.position = origin
 	item.size = Vector2(x + width, y + height).round() - origin
 
-func _compact(value: String, max_width: float, smallest: int, fallback: String) -> String:
+# Widest text that fits at `smallest` px; `get_text(chars)` drops decimals as chars shrinks.
+func _fit_amount(get_text: Callable, max_width: float, smallest: int) -> String:
+	var result: String = get_text.call(52)
+	while _measure(numeric_font, result, smallest) > max_width and result.length() > 4:
+		var shorter: String = get_text.call(result.length() - 1)
+		if shorter.length() >= result.length():
+			break
+		result = shorter
+	return result
+
+func _gain_text(chars: int) -> String:
+	var amount := run.last_increment_text(chars).trim_prefix("≈")
+	return amount if amount.begins_with("≥") or amount == "—" else "+" + amount
+
+func _compact(value: String, max_width: float, smallest: int, getter: Callable) -> String:
 	if _measure(numeric_font, value, smallest) <= max_width:
 		return value
-	return fallback
+	return _fit_amount(getter, max_width, smallest)
 
 
 func _fit_text() -> void:
 	var score_width := maxf(1.0, score.size.x - 14.0)
-	score.text = _compact(score_text, score_width, 28, run.compact_balance().trim_prefix("≈"))
+	score.text = _compact(score_text, score_width, 28, func(w: int) -> String: return run.compact_balance(w).trim_prefix("≈"))
 	var score_max := maxi(23, mini(146, floori(planned_score_height * 0.84)))
 	var pixels := _font_size(numeric_font, score.text, score_width, score_max, 23)
 	while pixels > 23 and numeric_font.get_height(pixels) > planned_score_height - 2.0:
@@ -521,7 +534,7 @@ func _fit_text() -> void:
 	score.add_theme_font_size_override("font_size", pixels)
 	score.size.y = planned_score_height
 	var cost_width := maxf(1.0, price.size.x - 4.0)
-	price.text = "" if cost.is_empty() else _compact(cost, cost_width, 15, run.compact_cost().trim_prefix("≈"))
+	price.text = "" if cost.is_empty() else _compact(cost, cost_width, 15, func(w: int) -> String: return run.compact_cost(w).trim_prefix("≈"))
 	price.add_theme_font_size_override("font_size", _font_size(numeric_font, price.text, cost_width, 19, 12))
 	stage_label.add_theme_font_size_override("font_size", _font_size(text_font, stage_label.text, stage_label.size.x, 28, 15))
 	action_label.add_theme_font_size_override("font_size", clampi(floori(advance.size.y * 0.30), 19, 28))
