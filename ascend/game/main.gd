@@ -74,9 +74,17 @@ func _ready() -> void:
 	_setup_menu()
 	_set_language(I18n.saved(), false)
 	music.stream = THEME_MUSIC
-	music.volume_db = -10.0
+	music.volume_db = -8.0
 	add_child(music)
-	_set_music(I18n.music_on(), false)
+	# The AudioServer frees a stopped playback only after a later mix, so a quit right after
+	# play leaks it. Start a moment in, only in the running game (not scenes tests embed),
+	# and stop before quitting.
+	music_on = I18n.music_on() and get_tree().current_scene == self
+	_label_music()
+	get_tree().create_timer(1.0).timeout.connect(func() -> void:
+		if music_on and not music.playing:
+			music.play())
+	get_tree().auto_accept_quit = false
 	grow.pressed.connect(_grow_from_button)
 	grow.focus_entered.connect(_show_focus)
 	grow.focus_exited.connect(_show_focus)
@@ -218,15 +226,23 @@ func _setup_menu() -> void:
 		_set_language("en" if _chinese() else "zh_TW")
 		menu_language.grab_focus())
 	menu_music.pressed.connect(func() -> void: _set_music(not music_on))
-	menu_quit.pressed.connect(get_tree().quit)
+	menu_quit.pressed.connect(_quit)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_quit()
+
+func _quit() -> void:
+	music.stop()
+	await get_tree().create_timer(0.2).timeout
+	get_tree().quit()
 
 func _set_music(on: bool, remember := true) -> void:
-	if on != music_on:
-		music_on = on
-		if on:
-			music.play()
-		else:
-			music.stop()
+	music_on = on
+	if not on:
+		music.stop()
+	elif not music.playing:
+		music.play()
 	if remember:
 		I18n.save_music(on)
 	_label_music()
