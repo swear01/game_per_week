@@ -1,5 +1,5 @@
 extends SceneTree
-# Run with a native rendering driver: godot --path vanish/game --script res://tests/plane_camera.gd
+# Run with a native rendering driver: godot --path ascend/game --script res://tests/plane_camera.gd
 
 const Early = preload("res://early_patterns.gd")
 const MAX_STEP := 0x7fffffffffffffff

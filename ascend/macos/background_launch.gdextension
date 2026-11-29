@@ -1,5 +1,5 @@
 [configuration]
-entry_symbol = "vanish_background_launch"
+entry_symbol = "ascend_background_launch"
 compatibility_minimum = "4.7"
 
 [libraries]

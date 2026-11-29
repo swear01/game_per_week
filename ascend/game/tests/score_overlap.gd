@@ -1,5 +1,5 @@
 extends SceneTree
-# Native rendering is required: godot --path vanish/game --script res://tests/score_overlap.gd
+# Native rendering is required: godot --path ascend/game --script res://tests/score_overlap.gd
 
 const Growth = preload("res://growth.gd")
 

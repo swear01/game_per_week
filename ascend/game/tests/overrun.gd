@@ -1,5 +1,5 @@
 extends SceneTree
-# Run with a rendering driver: godot --path vanish/game --script res://tests/overrun.gd
+# Run with a rendering driver: godot --path ascend/game --script res://tests/overrun.gd
 # Add -- followed by series keys (for example: -- partitions plane_partitions) to narrow the scan.
 
 const Growth = preload("res://growth.gd")

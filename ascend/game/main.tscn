@@ -67,7 +67,7 @@ script = ExtResource("2")
 [node name="Ending" type="Label" parent="."]
 visible = false
 mouse_filter = 2
-text = "VANISH\n通關"
+text = "ASCEND\n通關"
 horizontal_alignment = 1
 vertical_alignment = 1
 

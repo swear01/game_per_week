@@ -1,6 +1,6 @@
 extends Control
 
-# Trace the perimeter, then the facets. The final seam closes at Vanish.
+# Trace the perimeter, then the facets. The final seam closes at Ascend.
 const POINTS := [Vector2(0.50, 0.05), Vector2(0.09, 0.42), Vector2(0.50, 0.95), Vector2(0.91, 0.42), Vector2(0.50, 0.48)]
 const EDGES := [Vector2i(0, 1), Vector2i(1, 2), Vector2i(2, 3), Vector2i(3, 0), Vector2i(1, 4), Vector2i(4, 3), Vector2i(0, 4), Vector2i(4, 2)]
 const BEFORE_FINISH := 7.0 / 8.0
