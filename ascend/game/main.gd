@@ -667,7 +667,9 @@ func _layout() -> void:
 	_place(score, 0.0, 0.0, content_width, planned_score_height)
 	_place(focus_mark, (content_width - 26.0) / 2.0, score_height + 1.0, 26.0, 2.0)
 	_place(hint, left, score_top + score_height + 7.0, content_width, 18.0)
-	_place(tower, left, art_top, content_width, maxf(0.0, bottom - art_top))
+	# Art runs into the bottom margin; the tower still keeps its own floor gap.
+	var art_bottom := height - margin * 0.35
+	_place(tower, left, art_top, content_width, maxf(0.0, art_bottom - art_top))
 	tower.stack_headroom = tower.position.y
 	tower.grid_side_room = tower.position.x
 	tower.queue_redraw()
