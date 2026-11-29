@@ -65,50 +65,70 @@ static func _view(p) -> Rect2:
 	return Rect2((p.bounds.position - p.origin) / p.unit, p.bounds.size / p.unit)
 
 
-# Displayed chevron count per row and rows of layer k.
-static func _graham_shape(k: int, per_row: int) -> Vector2i:
+# Layer k gets finer: chevron pitch shrinks x0.85 per layer down to a floor,
+# so the band reads as a denser texture; past the floor the aperture and the
+# sideways offset keep changing per layer (golden-ratio steps), never repeating.
+static func _gsc(k: int) -> float:
+	return maxf(0.4, pow(0.85, float(k)))
+
+
+static func _gfr(k: int) -> float:
+	return fposmod(float(k) * 0.618034, 1.0)
+
+
+# Chevrons per row and rows of layer k (view width w).
+static func _graham_shape(k: int, w: float) -> Vector2i:
+	var per_row: int = maxi(1, int(w * 0.94 / (GRAHAM_PITCH * _gsc(k))))
 	var m: int = 3 * int(pow(3.0, float(mini(k, 7))))
-	var rows: int = mini(ceili(float(m) / float(per_row)), GRAHAM_ROWS)
-	return Vector2i(mini(m, per_row), rows)
+	var rows: int = mini(ceili(float(m) / float(per_row)), GRAHAM_ROWS if k <= GRAHAM_FLOOR_K else 2 + int(_gfr(k) * 3.0))
+	return Vector2i(mini(m, per_row), maxi(1, mini(rows, GRAHAM_BAND_MAX / per_row)))
 
 
-static func _graham_h(k: int, per_row: int) -> float:
-	return float(_graham_shape(k, per_row).y) * GRAHAM_ROW + 1.8
+static func _graham_h(k: int, w: float) -> float:
+	return (float(_graham_shape(k, w).y) * GRAHAM_ROW + 1.8) * _gsc(k)
 
 
-static func _graham_x(k: int, j: int, cx: float, per_row: int) -> Vector2:
-	var s: Vector2i = _graham_shape(k, per_row)
+static func _graham_x(k: int, j: int, cx: float, w: float) -> Vector2:
+	var s: Vector2i = _graham_shape(k, w)
 	var m: int = mini(3 * int(pow(3.0, float(mini(k, 7)))), s.x * s.y)
 	var row: int = j / s.x
 	var cnt: int = mini(s.x, m - row * s.x)
-	return Vector2(cx + (float(j % s.x) - float(cnt - 1) * 0.5) * GRAHAM_PITCH, float(row) * GRAHAM_ROW)
+	var sc: float = _gsc(k)
+	var off: float = (_gfr(k) - 0.5) * GRAHAM_PITCH * sc if k > GRAHAM_FLOOR_K else 0.0
+	return Vector2(cx + off + (float(j % s.x) - float(cnt - 1) * 0.5) * GRAHAM_PITCH * sc, float(row) * GRAHAM_ROW * sc)
 
 
 static func _graham(p, n: int, phase: float, _machine: Dictionary) -> void:
 	var e: float = 1.0 if n <= 0 else clampf(phase, 0.0, 1.0)
 	var v: Rect2 = _view(p)
 	var cx: float = v.get_center().x
-	var per_row: int = maxi(1, int(v.size.x * 0.94 / GRAHAM_PITCH))
-	var y: float = v.position.y + 3.0 - _graham_h(n, per_row) * (1.0 - e)
+	var w: float = v.size.x
+	var y: float = v.position.y + 3.0 - _graham_h(n, w) * (1.0 - e)
 	for k: int in range(n, -1, -1):
 		if y > v.end.y:
 			break
-		var s: Vector2i = _graham_shape(k, per_row)
+		var s: Vector2i = _graham_shape(k, w)
 		var m: int = mini(3 * int(pow(3.0, float(mini(k, 7)))), s.x * s.y)
 		var fresh: bool = k == n and n > 0
 		var age: float = 0.0 if k == n else float(n - k) - (1.0 - e)
 		var ink: Color = _seq_ink(age, e if fresh else 1.0)
+		var sc: float = _gsc(k)
+		var ap: float = 0.95 * (0.7 + 0.6 * _gfr(k + 3))
+		var sc_p: float = _gsc(k - 1)
 		for j: int in range(m):
-			var at: Vector2 = _graham_x(k, j, cx, per_row)
+			var at: Vector2 = _graham_x(k, j, cx, w)
 			var x: float = at.x
+			var sz: float = sc
 			if fresh:
-				x = lerpf(_graham_x(k - 1, mini(j / 3, per_row * GRAHAM_ROWS - 1), cx, per_row).x, x, e)
+				var pm: Vector2i = _graham_shape(k - 1, w)
+				x = lerpf(_graham_x(k - 1, mini(j / 3, pm.x * pm.y - 1), cx, w).x, x, e)
+				sz = lerpf(sc_p, sc, e)
 			var top: float = y + at.y
 			if top > v.end.y or top < v.position.y - GRAHAM_ROW:
 				continue
-			p.stroke(Vector2(x - 0.95, top + 1.8), Vector2(x, top), ink)
-			p.stroke(Vector2(x, top), Vector2(x + 0.95, top + 1.8), ink)
-		y += _graham_h(k - 1, per_row) if k > 0 else 0.0
+			p.stroke(Vector2(x - ap * sz, top + 1.8 * sz), Vector2(x, top), ink)
+			p.stroke(Vector2(x, top), Vector2(x + ap * sz, top + 1.8 * sz), ink)
+		y += _graham_h(k - 1, w) if k > 0 else 0.0
 
 
 # --- 30 conway: three petals, each a whole copy of the last figure ----------
@@ -275,26 +295,70 @@ const TREE_AX := 32.0
 const TREE_AY := 10.5
 
 
+const TREE_M := 500
+const TREE_GROWTH := 5.0 # glyph count multiplier per tap
+const GRAHAM_FLOOR_K := 5 # past this layer only aperture/offset/rows vary
+const GRAHAM_BAND_MAX := 120 # chevrons drawn per band
+
+
 static func _tree_count(n: int) -> float:
-	return 1.0 if n <= 0 else 3.0 * pow(5.0, float(mini(n, 10) - 1))
+	return 1.0 if n <= 0 else 3.0 * pow(TREE_GROWTH, float(mini(n, 400) - 1))
 
 
+static func _tree_at(i: int, m: int, scale: float, th_off: float = 0.0) -> Vector2:
+	var rho: float = sqrt(float(i - 1) / float(m)) * scale
+	var th: float = float(i) * 2.399963 + th_off
+	return Vector2(36.0 + TREE_AX * rho * cos(th), 12.5 + TREE_AY * rho * sin(th))
+
+
+# State n draws min(count, TREE_M) glyphs on the spiral. A tap shrinks the old
+# spiral into the core (every few old glyphs survive, the rest fade, the
+# survivors swirl to their new slots) and a fresh outer ring grows in.
 static func _tree(p, n: int, phase: float, _machine: Dictionary) -> void:
 	var c_cur: float = _tree_count(n)
 	var c_prev: float = _tree_count(n - 1) if n > 0 else 1.0
 	var e: float = 1.0 if n <= 0 else clampf(phase, 0.0, 1.0)
-	var c: float = lerpf(c_prev, c_cur, e)
-	var gap: float = sqrt(PI * TREE_AX * TREE_AY / c)
-	var stride: int = maxi(1, ceili(c / 900.0))
-	var j: int = 1
-	while float(j) < c + 1.0: # the next glyph grows in with g
-		var rho: float = sqrt(float(j - 1) / c)
-		var th: float = float(j) * 2.399963
-		var at: Vector2 = Vector2(36.0 + TREE_AX * rho * cos(th), 12.5 + TREE_AY * rho * sin(th))
-		var age: float = 0.0 if float(j) > c_prev else 1.0 + 1.6 * (1.0 - float(j) / c_prev)
-		var g: float = clampf(c - float(j) + 1.0, 0.0, 1.0)
-		_tree_glyph(p, j, at, gap, g, _seq_ink(age))
-		j += stride
+	var mn: int = int(minf(c_cur, float(TREE_M)))
+	var mp: int = int(minf(c_prev, float(TREE_M)))
+	if n <= 0:
+		mp = mn
+	var r: float = (c_prev / c_cur if n <= 400 else 1.0 / TREE_GROWTH) if n > 0 else 1.0
+	var a: float = minf(1.0, float(mn) * r / float(mp))
+	var gap: float = sqrt(PI * TREE_AX * TREE_AY / lerpf(float(mp), float(mn), e))
+	var last: int = 0
+	for i: int in range(1, mp + 1):
+		var idx: int = int(float(i) * a)
+		var keep: bool = n <= 0 or idx != int(float(i - 1) * a)
+		var age: float = 1.0 + 1.6 * (1.0 - float(i) / float(mp))
+		var jid: int = i
+		var at: Vector2
+		var al: float = 1.0
+		if keep:
+			if n > 0:
+				idx = maxi(idx, 1)
+				last = idx
+			else:
+				idx = i
+			var rt0: Vector2 = Vector2(sqrt(float(i - 1) / float(mp)), float(i) * 2.399963)
+			var rt1: Vector2 = Vector2(sqrt(float(idx - 1) / float(mn)), float(idx) * 2.399963)
+			var rr: float = lerpf(rt0.x, rt1.x, e)
+			var th: float = lerp_angle(rt0.y, rt1.y, e)
+			at = Vector2(36.0 + TREE_AX * rr * cos(th), 12.5 + TREE_AY * rr * sin(th))
+			age = lerpf(age, 1.0 + 1.6 * (1.0 - float(idx) / float(mn)), e)
+			if e >= 0.5:
+				jid = idx
+		else:
+			at = _tree_at(i, mp, lerpf(1.0, sqrt(r), e))
+			al = 1.0 - e
+		if al > 0.02:
+			_tree_glyph(p, jid, at, gap, 1.0, _seq_ink(age, al))
+	if n <= 0:
+		return
+	for i: int in range(last + 1, mn + 1):
+		var f: float = float(i - last) / float(maxi(1, mn - last))
+		var g: float = clampf((e - 0.7 * f) / 0.3, 0.0, 1.0)
+		if g > 0.0:
+			_tree_glyph(p, i, _tree_at(i, mn, 1.0), gap, g, _seq_ink((1.0 + 1.6 * (1.0 - float(i) / float(mn))) * e))
 
 
 static func _tree_glyph(p, j: int, at: Vector2, gap: float, g: float, ink: Color) -> void:
