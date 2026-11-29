@@ -148,9 +148,15 @@ static func _slab(p, cx: float, cy: float, w: float, h: float, ink: Color) -> vo
 # top: the old tower becomes the exponent of the new base). `scale` shrinks the whole tower.
 static func _storey(p, cx: float, bottom: float, scale: float, u: float, ink: Color) -> void:
 	var k := pow(SHRINK, u)
-	var lift := SLAB_H * (1.0 + SHRINK) * 0.5 * (1.0 - k) / (1.0 - SHRINK)
 	var h := SLAB_H * 0.78 * scale
-	_slab(p, cx, bottom - h * 0.5 - lift * scale, SLAB_W * k * scale, h * k, ink)
+	_slab(p, cx, _top(bottom, scale, u) + h * k * 0.5, SLAB_W * k * scale, h * k, ink)
+
+
+# y of the top edge of storey u (u >= 0) of a tower built by _storey.
+static func _top(bottom: float, scale: float, u: float) -> float:
+	var k := pow(SHRINK, maxf(u, 0.0))
+	var lift := SLAB_H * (1.0 + SHRINK) * 0.5 * (1.0 - k) / (1.0 - SHRINK)
+	return bottom - (lift + SLAB_H * 0.78 * k) * scale
 
 
 # Tap: a new full-size base appears and the whole old tower shrinks one step up into its exponent.
@@ -192,15 +198,31 @@ static func _pile(p, cx: float, base: float, h: float, m: int, r: float, t: int,
 	_pile(p, cx, base - bottom, bottom * DOUBLE, m - 1, r * DOUBLE, m if t < 0 else t, n, e, alpha)
 
 
-# Inner tower (right) gains a storey. Its value is the outer tower's height (left), which jumps
-# to 2, 4, 16, then beyond the view; each newly reached storey rises into place.
+# Inner tower (left) gains a storey; its value is the outer tower's height (right), which jumps to 2, 4, 16, then
+# beyond the view. An arrow from the inner top to the outer top says "this value is that height"; each newly
+# reached outer storey rises into place.
 static func _tower_in_tower(p, n: int, e: float) -> void:
 	var reach := [2, 4, 16, 24]
 	var before: int = reach[mini(maxi(n - 1, 0), 3)] if n > 0 else 0
 	var now: int = reach[mini(n, 3)]
+	var tip := float(before) # Storeys standing so far, counting a rising one by how far it has grown.
 	for j in range(now):
 		var born := 0 if j < 2 else 1 if j < 4 else 2 if j < 16 else 3
 		var grown := 1.0 if j < before else _span(e, 0.6 * (j - before) / (now - before), 0.6 * (j - before) / (now - before) + 0.4)
-		_storey(p, 22.0, 23.0, 1.0, j, Color(_ink(n, born, e), grown))
-	_chain(p, 54.0, 23.0, 0.55, n, e)
+		tip += grown if j >= before else 0.0
+		_storey(p, 54.0, 23.0, 1.0, j, Color(_ink(n, born, e), grown))
+	_chain(p, 20.0, 23.0, 0.55, n, e)
+	var inner_top := _top(23.0, 0.55, minf(maxf(0.0, n + e - 1.0), 24.0))
+	# The tip rides the newest outer storey, on the same stagger as the storeys rise.
+	var from := Vector2(20.0 + SLAB_W * 0.55 * 0.5 + 2.0, inner_top)
+	var to := Vector2(54.0 - SLAB_W * 0.5 - 2.0, _top(23.0, 1.0, tip - 1.0))
+	var dir := (to - from).normalized()
+	var head := 2.2
+	_line(p, from, to, EDGE)
+	_line(p, to, to - dir.rotated(0.5) * head, EDGE)
+	_line(p, to, to - dir.rotated(-0.5) * head, EDGE)
+
+
+static func _line(p, a: Vector2, b: Vector2, ink: Color) -> void:
+	p.canvas.draw_line(p.origin + a * p.unit, p.origin + b * p.unit, ink, maxf(1.0, 0.4 * p.unit), true)
 

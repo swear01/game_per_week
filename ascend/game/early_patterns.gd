@@ -188,44 +188,52 @@ static func _sand(x: int, k: int, m: int) -> int:
 static func _edge_fade(position: float, low: float, high: float, width: float) -> float:
 	return clampf(minf(position - low, high - position) / width, 0.0, 1.0)
 
+# Block size follows the stair height: big while the stair is short, the old 5 px once it is tall.
+static func _golomb_block(a: Rect2, head: int) -> float:
+	return clampf(a.size.y * 0.8 / float(maxi(1, Growth.golomb(maxi(head, 1)))), 5.0, 18.0)
+
 # Golomb: the stair of terms. Column i is G(i) blocks tall, so each height v is a flat run of G(v) columns: the stair
-# describes its own step lengths. Fixed block size; the camera keeps the newest column on the centre line.
+# describes its own step lengths. The camera keeps the newest column on the centre line.
 static func golomb(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> void:
-	const COLUMN := 9.0
-	const BLOCK := 5.0
 	var head := mini(now, INT_MAX - 4) + 1
 	var tapping := before < now
+	var block := _golomb_block(a, head)
+	if tapping:
+		block = lerpf(_golomb_block(a, head - 1), block, e) # No pop when the tallest value steps up.
+	var column := block * 1.8
 	var focus := float(head) - (1.0 - e if tapping else 0.0)
 	var mid := a.get_center().x
 	var ground := a.end.y - 2.0
-	var first := maxi(1, floori(focus - (mid - a.position.x) / COLUMN) - 1)
-	var last := mini(head, ceili(focus + (a.end.x - mid) / COLUMN) + 1)
+	var first := maxi(1, floori(focus - (mid - a.position.x) / column) - 1)
+	var last := mini(head, ceili(focus + (a.end.x - mid) / column) + 1)
 	for i in range(first, last + 1):
 		var value := Growth.golomb(i)
-		var x := roundf(mid + (float(i) - focus) * COLUMN - COLUMN * 0.5)
-		var rise := float(value) * BLOCK
+		var x := roundf(mid + (float(i) - focus) * column - column * 0.5)
+		var rise := float(value) * block
 		var color := INK
 		if i == head:
 			rise *= e if tapping else 1.0
 		else:
 			color = DIM if value & 1 else OUTLINE
-		color.a *= _edge_fade(x + COLUMN * 0.5, a.position.x, a.end.x, 3.0 * COLUMN)
+		color.a *= _edge_fade(x + column * 0.5, a.position.x, a.end.x, 3.0 * column)
 		var top := maxf(ground - rise, a.position.y)
-		c.draw_rect(Rect2(x, top, COLUMN - 1.0, ground - top), color)
+		c.draw_rect(Rect2(x, top, column - 1.0, ground - top), color)
 		var seams := PackedVector2Array()
-		var y := ground - BLOCK
+		var y := ground - block
 		while y > top:
 			seams.append(Vector2(x, roundf(y)))
-			seams.append(Vector2(x + COLUMN - 1.0, roundf(y)))
-			y -= BLOCK
+			seams.append(Vector2(x + column - 1.0, roundf(y)))
+			y -= block
 		if not seams.is_empty():
 			c.draw_multiline(seams, Color(SHADE, color.a), 1.0)
 
-# Wave: the running total as a line. Its slope at tap k is the k-th increment of the 8-cycle, so the line swells and
-# eases like a sine. The camera rides the newest point, so the history slides away down-left.
+# Wave: the running total as a line, with each added step as a bar underneath. The 8-cycle of increments rises and
+# falls like a sine, so the bar tops trace a wave while the line swells and eases.
+# The camera rides the newest point, so the history slides away down-left.
 static func wave(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> void:
 	const DX := 12.0
 	const DY := 2.2
+	var bar_unit := a.size.y * 0.032 # Tallest bar (5) stays under the middle line near the tip.
 	var tapping := before < now and now > 0
 	var mid := a.get_center().x
 	var origin_y := a.position.y + a.size.y * 0.5
@@ -246,6 +254,10 @@ static func wave(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> vo
 				ink.a *= e
 			c.draw_line(at, later, ink, 2.0, true)
 			c.draw_circle(later, 2.4, ink, true, -1.0, true)
+			# The step just added, as a bar under its segment: the bar tops trace the sine the total is built from.
+			var bar := float(Growth.WAVE[k % Growth.WAVE.size()]) * bar_unit
+			ink.a *= 0.6
+			c.draw_rect(Rect2(at.x + 1.0, a.end.y - 4.0 - bar, later.x - at.x - 2.0, bar), ink)
 		later = at
 		if k >= 1:
 			total += float(Growth.WAVE[(k - 1) % Growth.WAVE.size()])
