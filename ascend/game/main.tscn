@@ -132,6 +132,9 @@ custom_minimum_size = Vector2(0, 44)
 [node name="Music" type="Button" parent="Menu/Panel/Body"]
 custom_minimum_size = Vector2(0, 44)
 
+[node name="Sfx" type="Button" parent="Menu/Panel/Body"]
+custom_minimum_size = Vector2(0, 44)
+
 [node name="Quit" type="Button" parent="Menu/Panel/Body"]
 custom_minimum_size = Vector2(0, 44)
 text = "離開遊戲"
