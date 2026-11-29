@@ -51,7 +51,7 @@ const EN := {
 	"正弦加法": "Sine sum",
 	"對數當加量": "Logarithmic gains",
 	"三角數爆發": "Triangular bursts",
-	"Rule 90 累積亮點": "Rule 90 lit cells",
+	"Rule 90 亮點": "Rule 90",
 	"質數步獎勵": "Prime step bonus",
 	"圓內亮格": "Lattice points in a circle",
 	"一維雪崩": "1D sandpile",
