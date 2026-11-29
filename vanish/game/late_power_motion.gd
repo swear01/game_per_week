@@ -44,7 +44,6 @@ const SLAB_W := 8.0
 const SLAB_H := 4.0
 const SHRINK := 0.8 # Each exponent storey is this much smaller than the one below.
 const DOUBLE := 0.6 # The copy on top of a doubled tower is this much smaller.
-const RING_CAP := 119 # Past this many copies a ring is already a solid band of dots.
 
 
 # Ink of material built at tap `t`, seen at state n: the newest tap is gold, older ones fade,
@@ -80,34 +79,62 @@ static func _carpet(p, c: Vector2, size: float, level: int, n: int, e: float) ->
 				p.box(c.x + ix * cell - cell * 0.5 + gap, c.y + iy * cell - cell * 0.5 + gap, cell - 2 * gap, cell - 2 * gap, ink)
 
 
-# v -> v^(n+1): n+1 copies of the old picture sit on a ring; each copy is itself such a ring.
-# The old picture flies out to one place on the ring and duplicates of it appear beside it.
+# v -> v^(n+1): every tap gives each twig three new twigs (one more power of 3 leaves). The
+# camera rides the straight-up path so the newest generation keeps one on-screen size; the old
+# tree swells below it and ends up as the trunk.
+const BOUGH_RATIO := 0.62
+const BOUGH_TIP := 4.2 # On-screen length of the newest twigs, in grid units.
+const BOUGH_ANGLE := 0.72
+const BOUGH_WINDOW := 5 # Generations drawn below the frontier; older ones are one plain trunk line.
+
+
 static func _growing_power(p, n: int, e: float) -> void:
-	var radius := 11.5
-	if n == 0:
-		_ring(p, VIEW, radius, 0, 0, 1.0, -1, 1.0)
-		return
-	var k := mini(n, RING_CAP) + 1
-	var s := sin(PI / k)
-	var r := radius * s / (1.0 + s)
-	for i in range(k - 1, -1, -1): # Copy 0 (the old picture) is drawn last, on top.
-		var theta := TAU * i / k
-		var at := VIEW + Vector2(sin(theta), -cos(theta)) * (radius - r) * e
-		_ring(p, at, lerpf(radius, r, e), n - 1, n, e, -1 if i == 0 else n, 1.0 if i == 0 else _span(e, 0.05, 0.5))
+	n = mini(n, 200) # The picture is frontier-relative; this only keeps pow() finite.
+	var zoom := BOUGH_TIP / pow(BOUGH_RATIO, maxf(n - 1.0 + e, 0.0)) if n > 0 else BOUGH_TIP
+	var first := maxi(n - BOUGH_WINDOW, 0)
+	var rise := 0.0 # Height of the straight path from the first drawn generation to the tip.
+	for g in range(first, n + 1):
+		rise += zoom * pow(BOUGH_RATIO, g) * (1.0 if g < n else e)
+	var start := Vector2(VIEW.x, 7.0 + rise)
+	if first > 0: # Older generations: the trunk running down out of view.
+		_bough_line(p, start + Vector2(0, 40), start, EDGE, 1.2)
+	_bough(p, start, 0.0, first, n, e, zoom)
 
 
-# A node of level L: L+1 copies of level L-1 on a ring; level 0 is one dot. `t` is the tap
-# whose duplicate this dot belongs to (-1: not yet decided, the original).
-static func _ring(p, c: Vector2, radius: float, level: int, n: int, e: float, t: int, alpha: float) -> void:
-	var k := mini(level, RING_CAP) + 1
-	var s := sin(PI / k)
-	var r := radius * s / (1.0 + s)
-	if level == 0 or r < 0.25: # A leaf, or a copy too small to show its own ring.
-		p.dot(c.x, c.y, Color(_ink(n, t, e), alpha), radius * 0.9)
+static func _bough(p, at: Vector2, angle: float, g: int, n: int, e: float, zoom: float) -> void:
+	var length := zoom * pow(BOUGH_RATIO, g) * (e if g == n else 1.0)
+	if length < 0.06:
 		return
-	for i in range(k):
-		var theta := TAU * i / k
-		_ring(p, c + Vector2(sin(theta), -cos(theta)) * (radius - r), r, level - 1, n, e, t if i == 0 else (level if t < 0 else t), alpha)
+	var to := at + Vector2(sin(angle), -cos(angle)) * length
+	var reach := zoom * pow(BOUGH_RATIO, g) * 3.4
+	var view := Rect2(0, 0, 72, 25).grow(reach)
+	if not view.has_point(at):
+		return
+	_bough_line(p, at, to, _ink(n, g, e), clampf(length * 0.16, 0.25, 1.4))
+	if g >= n:
+		return
+	for turn in [-BOUGH_ANGLE, 0.0, BOUGH_ANGLE]:
+		_bough(p, to, angle + turn, g + 1, n, e, zoom)
+
+
+# A line clipped to the 72x25 grid (Liang-Barsky), `w` grid units thick.
+static func _bough_line(p, a: Vector2, b: Vector2, ink: Color, w: float) -> void:
+	var d := b - a
+	var lo := 0.0
+	var hi := 1.0
+	for side in [[-d.x, a.x], [d.x, 72.0 - a.x], [-d.y, a.y], [d.y, 25.0 - a.y]]:
+		if absf(side[0]) < 1e-9:
+			if side[1] < 0.0:
+				return
+		else:
+			var t: float = side[1] / side[0]
+			if side[0] < 0.0:
+				lo = maxf(lo, t)
+			else:
+				hi = minf(hi, t)
+	if lo >= hi:
+		return
+	p.canvas.draw_line(p.origin + (a + d * lo) * p.unit, p.origin + (a + d * hi) * p.unit, ink, maxf(0.8, w * p.unit), true)
 
 
 # One storey of a power tower of 2s: a slab of two blocks.
