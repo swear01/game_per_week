@@ -114,56 +114,73 @@ func _shape(count: int, now: int, before: int, e: float) -> void:
 	else:
 		Large.draw(self, Growth.key(count), now, e, area)
 
-# Curvature microscope: the view is pinned to the top vertex of the circle and
-# magnified by X sideways and X² vertically, which maps a circle's parabolic
-# neighbourhood onto itself. The polygon gap therefore stays visible while the
-# edges stay a readable length. Magnification grows 1.7× per tap, then locks to
-# the exact self-similar 2× so the gap stops shrinking.
-const PI_ZOOM := 1.7
-const PI_LOCK := 5.0
+# Semicircle ledger: layer k is the half polygon with 2^k chords. Every layer so
+# far stays on screen, inscribed in the arc and fading with age; each tap pushes
+# the newest layer's new vertices out to the arc and fills the slivers it won.
+# Once chords go sub-pixel the layers merge into the arc (drawn gold), and an
+# inset shows the gap between arc and the last three layers, which keeps shrinking.
+func _pi_vertex(c: Vector2, radius: float, k: int, j: int) -> Vector2:
+	var a := PI * (1.0 - float(j) / float(1 << k))
+	return c + Vector2(cos(a), -sin(a)) * radius
 
-func _pi_zoom(m: float) -> float:
-	var t := maxf(m - 1.0, 0.0)
-	return pow(PI_ZOOM, minf(t, PI_LOCK)) * pow(2.0, maxf(t - PI_LOCK, 0.0))
-
-func _pi_point(origin: Vector2, radius: float, zoom: float, phi: float) -> Vector2:
-	var s := sin(phi * 0.5)
-	return origin + Vector2(zoom * radius * sin(phi), zoom * zoom * radius * 2.0 * s * s)
+# Radial gap, as a fraction of R, at angle m past a vertex of layer k (spacing d).
+func _pi_gap(d: float, m: float) -> float:
+	return 2.0 * sin(m * 0.5) * sin((d - m) * 0.5) / cos(m - d * 0.5)
 
 func _draw_circle(now: int, before: int, e: float) -> void:
 	var area := _area()
-	var radius := minf(area.size.x * 0.36, area.size.y * 0.46)
-	var origin := Vector2(area.get_center().x, area.get_center().y - radius)
+	var radius := minf(area.size.x * 0.47, area.size.y * 0.9)
+	var c := Vector2(area.get_center().x, area.end.y - 2.0)
 	var n := mini(now, 30)
 	var animating := before < now and now <= 30 and e < 1.0
-	var zoom := _pi_zoom(n - 1.0 + e if animating else float(n))
-	var sides := 2 << n
-	var step_angle := TAU / sides
-	var limit_x := minf(1.0, area.size.x / (2.0 * zoom * radius))
-	var limit_y := minf(1.0, sqrt(maxf(size.y - origin.y, 1.0) / (2.0 * zoom * zoom * radius)))
-	var phi_max := PI if zoom * radius <= area.size.x * 0.5 else asin(limit_x)
-	phi_max = minf(phi_max, 2.0 * asin(limit_y))
+	var kv := clampi(floori(log(PI * radius / 3.5) / log(2.0)), 1, 9)
+	var top := mini(n, kv)
 	var arc := PackedVector2Array()
-	for j in range(-64, 65):
-		arc.append(_pi_point(origin, radius, zoom, phi_max * j / 64.0))
-	draw_polyline(arc, OUTLINE, 1.2, true)
-	var imax := mini(floori(phi_max / step_angle) + 1, sides / 2)
-	imax = mini(imax, 90)
-	var older := PackedVector2Array()
-	var newer := PackedVector2Array()
-	for i in range(-imax, imax + 1):
-		var p: Vector2 = _pi_point(origin, radius, zoom, step_angle * i)
-		if i % 2 != 0 and animating:
-			var mid: Vector2 = (_pi_point(origin, radius, zoom, step_angle * (i - 1)) + _pi_point(origin, radius, zoom, step_angle * (i + 1))) * 0.5
-			p = mid.lerp(p, e)
-		if i % 2 == 0:
-			older.append(p)
-		newer.append(p)
-	if older.size() > 1 and n > 0:
-		draw_polyline(older, DIM, 1.4, true)
-	draw_polyline(newer, INK, 2.2, true)
-	for i in range(-imax, imax + 1):
-		draw_circle(newer[i + imax], 3.0 if i % 2 != 0 else 2.0, WHITE if i % 2 != 0 else DIM, true, -1.0, true)
+	for j in range(0, 97):
+		arc.append(c + Vector2.from_angle(-PI * j / 96.0) * radius)
+	draw_polyline(arc, INK if n > kv else OUTLINE, 1.4 if n > kv else 1.2, true)
+	var prev := PackedVector2Array()
+	for k in range(0, top + 1):
+		var grow := animating and k == n
+		var age := float(n - k) - (1.0 - e if animating and k < n else 0.0)
+		var ink := Large._age_ink(age)
+		var pts := PackedVector2Array()
+		for j in range(0, (1 << k) + 1):
+			var p := _pi_vertex(c, radius, k, j)
+			if grow and j % 2 == 1:
+				p = ((_pi_vertex(c, radius, k, j - 1) + _pi_vertex(c, radius, k, j + 1)) * 0.5).lerp(p, e)
+			pts.append(p)
+		if k > 0:
+			for i in range(0, 1 << (k - 1)):
+				draw_colored_polygon(PackedVector2Array([pts[2 * i], pts[2 * i + 1], pts[2 * i + 2]]), ink.lerp(SHADE, 0.5 if age < 1.0 else 0.65))
+		prev = pts
+		draw_polyline(pts, ink, 2.4 if age < 1.0 else 1.2, true)
+	if top == n and n > 0:
+		for j in range(1, prev.size(), 2):
+			draw_circle(prev[j], 2.5, WHITE.lerp(INK, 1.0 - e), true, -1.0, true)
+	if PI * radius / float(1 << n) < 8.0 and n >= 3:
+		_draw_gap_inset(Vector2(c.x, c.y - radius * 0.5), minf(area.size.x * 0.5, 150.0), n, e if animating else 1.0)
+
+# Gap between arc (top line) and layers n-2..n, magnified around the top vertex;
+# the newest profile morphs from the previous layer's to its own while tapping.
+func _draw_gap_inset(origin: Vector2, w: float, n: int, e: float) -> void:
+	var h := 30.0
+	var left := origin.x - w * 0.5
+	draw_rect(Rect2(left, origin.y - 6.0, w, h + 12.0), SHADE)
+	draw_line(Vector2(left, origin.y), Vector2(left + w, origin.y), INK, 1.2)
+	var span := PI / float(1 << (n - 2))
+	var scale := 1.0 / _pi_gap(span, span * 0.5)
+	for k in range(n - 2, n + 1):
+		var d := PI / float(1 << k)
+		var line := PackedVector2Array()
+		for i in range(0, 129):
+			var phi := span * (2.0 * i / 128.0 - 1.0)
+			var g := _pi_gap(d, fposmod(phi, d))
+			if k == n:
+				g = lerpf(_pi_gap(2.0 * d, fposmod(phi, 2.0 * d)), g, e)
+			line.append(Vector2(left + w * i / 128.0, origin.y + g * scale * h))
+		var age := float(n - k) - (1.0 - e if k < n else 0.0)
+		draw_polyline(line, Large._age_ink(age), 2.0 if age < 1.0 else 1.2, true)
 
 # Fixed slab size: slab k is unit/k (or unit/√k) thick, stacked on a fixed base
 # and let to grow upward without bound. Slabs thinner than a pixel merge into
