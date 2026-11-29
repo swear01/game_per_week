@@ -67,8 +67,13 @@ static void initialize(void *unused, GDExtensionInitializationLevel level) {
             fputs("Cannot restore normal Ascend window interaction.\n", stderr);
             exit(EXIT_FAILURE);
         }
-        // Godot sets the app icon later in startup, which replaces the Dock tile; draw once startup is done.
-        dispatch_async(dispatch_get_main_queue(), ^{ show_project_icon(); });
+        // The policy flip above leaves the Dock with a dying tile and a new one for this process. Until it
+        // drops the old one (0.3-0.8 s) every tile image, Godot's own app icon included, goes to the old tile.
+        // ponytail: fixed delays, the Dock gives no signal; the later ones cover a slow or hovered Dock.
+        for (NSNumber *seconds in @[@1, @3, @10]) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, seconds.intValue * NSEC_PER_SEC),
+                    dispatch_get_main_queue(), ^{ show_project_icon(); });
+        }
         for (NSWindow *window in NSApp.windows) {
             if (window.isVisible) {
                 [window orderBack:nil];
