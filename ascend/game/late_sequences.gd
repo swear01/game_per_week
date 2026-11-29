@@ -65,11 +65,11 @@ static func _view(p) -> Rect2:
 	return Rect2((p.bounds.position - p.origin) / p.unit, p.bounds.size / p.unit)
 
 
-# Layer k gets finer: chevron pitch shrinks x0.66 per layer down to a floor,
+# Layer k gets finer: chevron pitch shrinks x0.85 per layer down to a floor,
 # so the band reads as a denser texture; past the floor the aperture and the
 # sideways offset keep changing per layer (golden-ratio steps), never repeating.
 static func _gsc(k: int) -> float:
-	return maxf(0.5, pow(0.66, float(k)))
+	return maxf(0.4, pow(0.85, float(k)))
 
 
 static func _gfr(k: int) -> float:
@@ -80,7 +80,8 @@ static func _gfr(k: int) -> float:
 static func _graham_shape(k: int, w: float) -> Vector2i:
 	var per_row: int = maxi(1, int(w * 0.94 / (GRAHAM_PITCH * _gsc(k))))
 	var m: int = 3 * int(pow(3.0, float(mini(k, 7))))
-	return Vector2i(mini(m, per_row), mini(ceili(float(m) / float(per_row)), GRAHAM_ROWS if k <= 5 else 2 + int(_gfr(k) * 3.0)))
+	var rows: int = mini(ceili(float(m) / float(per_row)), GRAHAM_ROWS if k <= GRAHAM_FLOOR_K else 2 + int(_gfr(k) * 3.0))
+	return Vector2i(mini(m, per_row), maxi(1, mini(rows, GRAHAM_BAND_MAX / per_row)))
 
 
 static func _graham_h(k: int, w: float) -> float:
@@ -93,7 +94,7 @@ static func _graham_x(k: int, j: int, cx: float, w: float) -> Vector2:
 	var row: int = j / s.x
 	var cnt: int = mini(s.x, m - row * s.x)
 	var sc: float = _gsc(k)
-	var off: float = (_gfr(k) - 0.5) * GRAHAM_PITCH * sc if k > 5 else 0.0
+	var off: float = (_gfr(k) - 0.5) * GRAHAM_PITCH * sc if k > GRAHAM_FLOOR_K else 0.0
 	return Vector2(cx + off + (float(j % s.x) - float(cnt - 1) * 0.5) * GRAHAM_PITCH * sc, float(row) * GRAHAM_ROW * sc)
 
 
@@ -295,10 +296,13 @@ const TREE_AY := 10.5
 
 
 const TREE_M := 500
+const TREE_GROWTH := 5.0 # glyph count multiplier per tap
+const GRAHAM_FLOOR_K := 5 # past this layer only aperture/offset/rows vary
+const GRAHAM_BAND_MAX := 120 # chevrons drawn per band
 
 
 static func _tree_count(n: int) -> float:
-	return 1.0 if n <= 0 else 3.0 * pow(5.0, float(mini(n, 400) - 1))
+	return 1.0 if n <= 0 else 3.0 * pow(TREE_GROWTH, float(mini(n, 400) - 1))
 
 
 static func _tree_at(i: int, m: int, scale: float, th_off: float = 0.0) -> Vector2:
@@ -314,11 +318,11 @@ static func _tree(p, n: int, phase: float, _machine: Dictionary) -> void:
 	var c_cur: float = _tree_count(n)
 	var c_prev: float = _tree_count(n - 1) if n > 0 else 1.0
 	var e: float = 1.0 if n <= 0 else clampf(phase, 0.0, 1.0)
-	var mn: int = mini(int(minf(c_cur, float(TREE_M))), TREE_M)
-	var mp: int = mini(int(minf(c_prev, float(TREE_M))), TREE_M)
+	var mn: int = int(minf(c_cur, float(TREE_M)))
+	var mp: int = int(minf(c_prev, float(TREE_M)))
 	if n <= 0:
 		mp = mn
-	var r: float = c_prev / c_cur if n > 0 else 1.0
+	var r: float = (c_prev / c_cur if n <= 400 else 1.0 / TREE_GROWTH) if n > 0 else 1.0
 	var a: float = minf(1.0, float(mn) * r / float(mp))
 	var gap: float = sqrt(PI * TREE_AX * TREE_AY / lerpf(float(mp), float(mn), e))
 	var last: int = 0
@@ -326,6 +330,7 @@ static func _tree(p, n: int, phase: float, _machine: Dictionary) -> void:
 		var idx: int = int(float(i) * a)
 		var keep: bool = n <= 0 or idx != int(float(i - 1) * a)
 		var age: float = 1.0 + 1.6 * (1.0 - float(i) / float(mp))
+		var jid: int = i
 		var at: Vector2
 		var al: float = 1.0
 		if keep:
@@ -339,18 +344,21 @@ static func _tree(p, n: int, phase: float, _machine: Dictionary) -> void:
 			var rr: float = lerpf(rt0.x, rt1.x, e)
 			var th: float = lerp_angle(rt0.y, rt1.y, e)
 			at = Vector2(36.0 + TREE_AX * rr * cos(th), 12.5 + TREE_AY * rr * sin(th))
+			age = lerpf(age, 1.0 + 1.6 * (1.0 - float(idx) / float(mn)), e)
+			if e >= 0.5:
+				jid = idx
 		else:
 			at = _tree_at(i, mp, lerpf(1.0, sqrt(r), e))
 			al = 1.0 - e
 		if al > 0.02:
-			_tree_glyph(p, i, at, gap, 1.0, _seq_ink(age, al))
+			_tree_glyph(p, jid, at, gap, 1.0, _seq_ink(age, al))
 	if n <= 0:
 		return
 	for i: int in range(last + 1, mn + 1):
 		var f: float = float(i - last) / float(maxi(1, mn - last))
 		var g: float = clampf((e - 0.7 * f) / 0.3, 0.0, 1.0)
 		if g > 0.0:
-			_tree_glyph(p, i, _tree_at(i, mn, 1.0), gap, g, _seq_ink(0.0))
+			_tree_glyph(p, i, _tree_at(i, mn, 1.0), gap, g, _seq_ink((1.0 + 1.6 * (1.0 - float(i) / float(mn))) * e))
 
 
 static func _tree_glyph(p, j: int, at: Vector2, gap: float, g: float, ink: Color) -> void:
