@@ -23,7 +23,7 @@ var reference_size := Vector2i.ZERO
 var backing_scale := 1.0
 var detail_content := ""
 var showing_controls := false
-var gain_tween: Tween
+var pointer_origin := Vector2.INF
 
 @onready var advance: Button = $Advance
 @onready var action_label: Label = $Advance/Action
@@ -35,7 +35,7 @@ var gain_tween: Tween
 @onready var focus_mark: ColorRect = $Grow/Focus
 @onready var stage_label: Label = $Stage
 @onready var stage_count: Label = $StageCount
-@onready var gain: Label = $Gain
+@onready var gains: Control = $Gains
 @onready var hint: Label = $Hint
 @onready var tower: Tower = $Tower
 @onready var ending: Label = $Ending
@@ -47,7 +47,7 @@ func _ready() -> void:
 	OS.low_processor_usage_mode = true
 	_configure_window()
 	_style_controls()
-	grow.pressed.connect(_grow_once)
+	grow.pressed.connect(_grow_from_button)
 	grow.focus_entered.connect(_show_focus)
 	grow.focus_exited.connect(_show_focus)
 	advance.pressed.connect(_advance_once)
@@ -98,6 +98,10 @@ func _update_canvas_size() -> void:
 		window.content_scale_size = canvas_reference
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		pointer_origin = event.position
+	elif event is InputEventKey or event is InputEventJoypadButton:
+		pointer_origin = Vector2.INF
 	if event is InputEventMouseButton and event.pressed:
 		if details.visible:
 			if not details.get_global_rect().has_point(event.position):
@@ -109,8 +113,9 @@ func _input(event: InputEvent) -> void:
 	if not event is InputEventKey:
 		return
 	if event.pressed and not event.echo:
-		keyboard_focus = true
-		_show_focus()
+		if event.keycode == KEY_TAB and not details.visible:
+			keyboard_focus = true
+			_show_focus()
 		match event.keycode:
 			KEY_ESCAPE:
 				if details.visible:
@@ -148,32 +153,48 @@ func _open_controls() -> void:
 	_layout_details(0)
 	details.show()
 
-func _grow_once() -> void:
+func _grow_from_button() -> void:
+	_grow_once(pointer_origin)
+	pointer_origin = Vector2.INF
+
+func _grow_once(origin := Vector2.INF) -> void:
 	if run.won:
 		return
 	run.grow()
 	_refresh()
-	_flash_gain()
+	if not origin.is_finite():
+		var rect := score.get_global_rect()
+		origin = rect.position + rect.size * Vector2(0.70, 0.24)
+	_float_gain(origin)
 
-func _clear_gain() -> void:
-	if gain_tween:
-		gain_tween.kill()
-	gain.hide()
-	hint.visible = not run.won
+func _clear_gains() -> void:
+	for label in gains.get_children():
+		label.hide()
+		label.queue_free()
 
-func _flash_gain() -> void:
-	_clear_gain()
+func _float_gain(origin: Vector2) -> void:
 	var amount := run.last_increment_text().trim_prefix("≈")
-	gain.text = amount if amount.begins_with("≥") or amount == "—" else "+" + amount
-	gain.add_theme_font_size_override("font_size", _font_size(numeric_font, gain.text, gain.size.x, 22, 14))
-	gain.modulate.a = 1.0
-	gain.show()
-	hint.hide()
-	gain_tween = create_tween()
-	gain_tween.tween_interval(0.5)
-	gain_tween.tween_property(gain, "modulate:a", 0.0, 0.16)
-	gain_tween.tween_callback(gain.hide)
-	gain_tween.tween_callback(hint.set_visible.bind(not run.won))
+	var label := Label.new()
+	label.text = amount if amount.begins_with("≥") or amount == "—" else "+" + amount
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_set_style(label, numeric_font, _font_size(numeric_font, label.text, size.x - 16.0, 22, 12), GOLD)
+	label.add_theme_constant_override("outline_size", 3)
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	gains.add_child(label)
+	label.reset_size()
+
+	var reduced := tower._reduced()
+	var spread := float((run.step % 3) - 1) * 12.0
+	var start := origin + Vector2(spread - label.size.x * 0.5, -label.size.y - 8.0)
+	var top := advance.get_rect().end.y + 4.0
+	var last := (size - label.size - Vector2(8, 4)).max(Vector2(8.0, top))
+	var first_y := top if reduced else minf(top + 20.0, last.y)
+	label.position = start.clamp(Vector2(8.0, first_y), last)
+	var tween := label.create_tween().set_parallel(true)
+	if not reduced:
+		tween.tween_property(label, "position:y", maxf(top, label.position.y - 50.0), 0.68).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(label, "modulate:a", 0.0, 0.40).set_delay(0.28)
+	tween.chain().tween_callback(label.queue_free)
 
 func _advance_once() -> void:
 	if run.won:
@@ -187,7 +208,7 @@ func _advance_once() -> void:
 			get_tree().create_timer(0.75).timeout.connect(_unlock_replay)
 	else:
 		return
-	_clear_gain()
+	_clear_gains()
 	_refresh()
 
 func _unlock_replay() -> void:
@@ -290,6 +311,7 @@ func _show_focus() -> void:
 	focus_mark.visible = not run.won and keyboard_focus and grow.has_focus()
 
 func _layout() -> void:
+	_clear_gains()
 	var width := size.x
 	var height := size.y
 	var margin := clampf(minf(width, height) * 0.06, 13.0, 48.0)
@@ -318,7 +340,6 @@ func _layout() -> void:
 	_place(score, 0.0, 0.0, content_width, planned_score_height)
 	_place(focus_mark, (content_width - 26.0) / 2.0, score_height + 1.0, 26.0, 2.0)
 	_place(hint, left, score_top + score_height + 7.0, content_width, 18.0)
-	_place(gain, left, score_top + score_height + 1.0, content_width, 27.0)
 	_place(tower, left, art_top, content_width, maxf(0.0, bottom - art_top))
 	tower.stack_headroom = tower.position.y
 	tower.queue_redraw()
@@ -383,7 +404,6 @@ func _style_controls() -> void:
 	_set_style(price, numeric_font, 16, MUTED)
 	_set_style(hint, text_font, 13, MUTED)
 	_set_style(stage_count, numeric_font, 15, MUTED)
-	_set_style(gain, numeric_font, 22, GOLD)
 	_set_style(score, numeric_font, 96, WHITE)
 	_set_style(ending, text_font, 36, WHITE)
 	_set_style(detail_label, text_font, 14, WHITE)

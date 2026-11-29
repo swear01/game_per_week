@@ -13,6 +13,9 @@ func _run() -> void:
 	root.add_child(game)
 	await process_frame
 	_check(game.price.text == "1.55" and game.score.text == "1.0000000000", "opening price and balance")
+	game.grow.grab_focus()
+	_key(KEY_SHIFT)
+	_check(not game.focus_mark.visible and game.run.step == 0, "Shift alone leaves the play screen alone")
 	_key(KEY_ESCAPE)
 	_check(game.details.visible and game.detail_label.text.contains("F1"), "Esc opens the controls")
 	_key(KEY_SPACE)
@@ -21,22 +24,22 @@ func _run() -> void:
 	_check(game.details.visible and not game.showing_controls, "F1 from the menu opens details")
 	_key(KEY_ESCAPE)
 	_key(KEY_SPACE)
-	_check(not game.details.visible and game.gain.visible and game.gain.text.contains("+"), "grow shows the increment")
+	_check(not game.details.visible and game.gains.get_child_count() == 1 and game.gains.get_child(-1).text.contains("+"), "grow shows the increment")
 	_check(game.score.text == "1.4142135624", "first polygon step rounds to ten decimal places")
 	game.run.step = 57
 	_key(KEY_SPACE)
-	_check(game.score.text == "1.5707963268" and game.gain.text.contains("35"), "polygon stays decimal and gain remains visible at step 58")
-	_check(not game.gain.text.contains("≈") and not game.price.text.contains("≈"), "ordinary rounding stays off the HUD")
+	_check(game.score.text == "1.5707963268" and game.gains.get_child(-1).text.contains("35"), "polygon stays decimal and gain remains visible at step 58")
+	_check(not game.gains.get_child(-1).text.contains("≈") and not game.price.text.contains("≈"), "ordinary rounding stays off the HUD")
 	_key(KEY_ENTER)
-	_check(game.run.stage == 1 and not game.gain.visible and game.stage_count.text.begins_with("2 /"), "leap clears the previous gain")
+	_check(game.run.stage == 1 and not game.gains.get_child(-1).visible and game.stage_count.text.begins_with("2 /"), "leap clears the previous gain")
 	game.run.stage = 4
 	game.run.step = 0
 	game._refresh()
 	_key(KEY_SPACE)
 	_key(KEY_SPACE)
-	_check(game.gain.text == "+5", "rapid taps replace the previous gain with the actual sine increment")
+	_check(game.gains.get_child(-2).text == "+4" and game.gains.get_child(-1).text == "+5", "rapid taps create separate gains")
 	await create_timer(0.8).timeout
-	_check(not game.gain.visible, "gain clears without input")
+	_check(game.gains.get_child_count() == 0, "gains expire without input")
 	_check(game.grow.tooltip_text.is_empty() and game.advance.tooltip_text.is_empty(), "no shortcut tooltips during play")
 	game.run.reset()
 	game.run.stage = 21 # Single power tower, step 78 is 2↑↑79.
