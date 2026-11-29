@@ -11,7 +11,7 @@ static void initialize(void *unused, GDExtensionInitializationLevel level) {
                 fputs("Cannot guard focus before the macOS application exists.\n", stderr);
                 exit(EXIT_FAILURE);
             }
-            puts("Vanish background launch guard loaded");
+            puts("Ascend background launch guard loaded");
         }
         return;
     }
@@ -19,13 +19,13 @@ static void initialize(void *unused, GDExtensionInitializationLevel level) {
     if (level == GDEXTENSION_INITIALIZATION_CORE) {
         // Godot requests app activation before it checks the window's no-focus flag.
         if (![NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited]) {
-            fputs("Cannot start Vanish without activating it.\n", stderr);
+            fputs("Cannot start Ascend without activating it.\n", stderr);
             exit(EXIT_FAILURE);
         }
     } else if (level == GDEXTENSION_INITIALIZATION_SCENE) {
         // The initial window now exists. Restore normal keyboard and Dock behavior.
         if (![NSApp setActivationPolicy:NSApplicationActivationPolicyRegular]) {
-            fputs("Cannot restore normal Vanish window interaction.\n", stderr);
+            fputs("Cannot restore normal Ascend window interaction.\n", stderr);
             exit(EXIT_FAILURE);
         }
         for (NSWindow *window in NSApp.windows) {

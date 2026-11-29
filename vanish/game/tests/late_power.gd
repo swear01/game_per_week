@@ -43,5 +43,5 @@ func _initialize() -> void:
 		tower.show_progress(stage, 1000001, 78)
 		await process_frame
 	ok = ok and canvas.drawn >= 400
-	print("Vanish: late power motion OK" if ok else "late power motion FAILED")
+	print("Ascend: late power motion OK" if ok else "late power motion FAILED")
 	quit(0 if ok else 1)

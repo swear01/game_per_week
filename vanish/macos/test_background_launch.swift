@@ -28,7 +28,7 @@ func visibleGames() -> Set<pid_t> {
     let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], 0) as? [[String: Any]] ?? []
     return Set(windows.compactMap { w in
         guard (w[kCGWindowLayer as String] as? Int) == 0,
-              (w[kCGWindowName as String] as? String)?.hasPrefix("Vanish") == true
+              (w[kCGWindowName as String] as? String)?.hasPrefix("Ascend") == true
         else { return nil }
         return w[kCGWindowOwnerPID as String] as? pid_t
     })
@@ -42,7 +42,7 @@ let observer = workspace.notificationCenter.addObserver(forName: NSWorkspace.did
 }
 let child = Process()
 child.executableURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .deletingLastPathComponent().appendingPathComponent("Vanish.command")
+        .deletingLastPathComponent().appendingPathComponent("Ascend.command")
 child.arguments = ["--max-fps", "30", "--quit-after", "60"]
 try child.run()
 var sawGame = false

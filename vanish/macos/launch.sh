@@ -9,7 +9,7 @@ for arg do
     case "$arg" in
         --|++) break ;;
         --recovery-mode|--main-pack|--path|--project-manager|-p|--editor|-e)
-            echo "Cannot use $arg with the Vanish playtest launcher." >&2
+            echo "Cannot use $arg with the Ascend playtest launcher." >&2
             exit 1 ;;
     esac
 done
@@ -19,7 +19,7 @@ if [ "$app" = "$godot_bin" ] || [ ! -d "$app" ]; then
     exit 1
 fi
 if ! xcode-select -p >/dev/null 2>&1; then
-    echo "Vanish background launch requires the Xcode Command Line Tools." >&2
+    echo "Ascend background launch requires the Xcode Command Line Tools." >&2
     exit 1
 fi
 support=$(CDPATH= cd "$(dirname "$0")" && pwd)
@@ -39,8 +39,8 @@ cp "$support/background_launch.gdextension" "$stage/game/macos_launch/"
 "$godot_bin" --headless --path "$stage/game" --import >/dev/null
 # Godot can continue after a missing extension. Prove this copy loads before opening a GUI.
 "$godot_bin" --headless --path "$stage/game" --quit > "$stage/preflight.log"
-if ! grep -Fxq 'Vanish background launch guard loaded' "$stage/preflight.log"; then
-    echo "Vanish launch guard failed verification." >&2
+if ! grep -Fxq 'Ascend background launch guard loaded' "$stage/preflight.log"; then
+    echo "Ascend launch guard failed verification." >&2
     exit 1
 fi
 
