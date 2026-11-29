@@ -15,6 +15,7 @@ const TAP_MS := 130.0
 const STACK_UNITS := 12.0
 
 var stack_headroom := 0.0 # Space from the diagram to the top of the play screen.
+var grid_side_room := 0.0
 var series := 0
 var step := 0
 var cell := 3
@@ -56,6 +57,9 @@ func _tap_ms() -> float:
 		"sandpile": return 360.0
 		"partitions", "fib": return 300.0
 		"lattice_circle", "graphs": return 230.0
+		"triangular":
+			if Early._tri(Early._tri_root(step)) == step:
+				return 200.0
 	return TAP_MS
 
 func _area() -> Rect2:
@@ -89,7 +93,11 @@ func _shape(count: int, now: int, before: int, e: float) -> void:
 	elif count <= 2:
 		_draw_stack(now, before, e, count == 2)
 	elif count < 14:
-		Early.draw(self, Growth.key(count), now, before, e, area)
+		var key := Growth.key(count)
+		if key in ["triangular", "rule90"]:
+			var viewport_top := -stack_headroom
+			area = Rect2(-grid_side_room, viewport_top, size.x + 2.0 * grid_side_room, area.end.y - viewport_top)
+		Early.draw(self, key, now, before, e, area)
 	else:
 		Large.draw(self, Growth.key(count), now, e, area)
 

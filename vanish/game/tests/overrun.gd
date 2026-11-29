@@ -8,8 +8,13 @@ const Run = preload("res://run.gd")
 class AnimatedTower:
 	extends "res://tower.gd"
 
+	var paint_time := -1.0
+
 	func _reduced() -> bool:
 		return false
+
+	func _progress() -> float:
+		return paint_time if paint_time >= 0.0 else super._progress()
 
 var surface: SubViewport
 var tower: AnimatedTower
@@ -44,6 +49,9 @@ func _run() -> void:
 		if not filters.is_empty() and not filters.has(id):
 			continue
 		var goal := Growth.budget(series)
+		var expanding_grid := id in ["triangular", "rule90"]
+		tower.stack_headroom = 76.0 if expanding_grid else 0.0
+		tower.grid_side_room = 64.0 if expanding_grid else 0.0
 		var samples := [maxi(0, goal - 1), goal + 1, 1000, 20000, 1000000]
 		if id == "plane_partitions":
 			# First few cubes of a new diagonal after Tetrahedral(200).
@@ -59,8 +67,13 @@ func _run() -> void:
 		if id == "wave":
 			await _check_visible_tap(series, goal, 7, "wave cursor")
 		if id == "triangular":
-			await _check_visible_tap(series, goal, 14, "triangle ordinary dot")
-			await _check_visible_tap(series, goal, 15, "triangle row completion")
+			await _check_fixed_grid(series, goal, 1, 10, 3)
+			await _check_grid_tap(series, goal, 14, false)
+			await _check_grid_tap(series, goal, 15, true)
+		if id == "rule90":
+			await _check_fixed_grid(series, goal, 0, 8, 8)
+			await _check_grid_tap(series, goal, 9, false)
+			await _check_grid_tap(series, goal, 18, false)
 		if series + 1 < Growth.count():
 			await _check_leap(series, id)
 	if sampled == 0:
@@ -70,6 +83,7 @@ func _run() -> void:
 
 func _check_tap(series: int, id: String, n: int, goal: int) -> void:
 	sampled += 1
+	var started := Time.get_ticks_msec()
 	var run := Run.new()
 	run.stage = series
 	run.step = n
@@ -95,13 +109,73 @@ func _check_tap(series: int, id: String, n: int, goal: int) -> void:
 		_fail(badge, "one growth input must advance the model and renderer exactly once")
 
 	var drawn := settled.get_used_rect().merge(during.get_used_rect()).merge(finished.get_used_rect())
-	if not Rect2i(tower.get_rect()).encloses(drawn):
-		_fail(badge, "paint overflows Tower: %s" % drawn)
+	var bounds := Rect2i(tower.get_rect())
+	var expanding_grid := id in ["triangular", "rule90"]
+	if expanding_grid:
+		bounds = bounds.grow_individual(roundi(tower.grid_side_room), roundi(tower.stack_headroom), roundi(tower.grid_side_room), 0)
+		if n >= 1000 and Time.get_ticks_msec() - started > 1000:
+			_fail(badge, "the four native frames exceeded the one-second overrun budget")
+		if n == 1000 and drawn.position.y >= int(tower.position.y):
+			_fail(badge, "an overrun grid must reach above the original Tower bounds")
+		if n == 1000 and drawn.position.x >= int(tower.position.x) and drawn.end.x <= int(tower.position.x + tower.size.x):
+			_fail(badge, "an overrun grid must use the available horizontal room outside Tower")
+	if not bounds.encloses(drawn):
+		_fail(badge, "paint overflows its allowed bounds: %s" % drawn)
 	if initial.get_used_rect().size.x < 2 or initial.get_used_rect().size.y < 2 or final.get_used_rect().size.x < 2 or final.get_used_rect().size.y < 2:
 		_fail(badge, "settled motif is empty")
 	# A true mathematical plateau or subpixel increment can share a settled frame.
-	if final.get_data() != idle.get_region(region).get_data():
+	var steady := finished.get_data() == idle.get_data() if expanding_grid else final.get_data() == idle.get_region(region).get_data()
+	if not steady:
 		_fail(badge, "the motif changes after settling with no input")
+
+func _check_fixed_grid(series: int, goal: int, first: int, later: int, added_rows: int) -> void:
+	var id := Growth.key(series)
+	tower.show_progress(series, first, goal)
+	_settle_tap()
+	var seed := await _frame()
+	var foundation := seed.get_used_rect()
+	tower.show_progress(series, later, goal)
+	_settle_tap()
+	var grown := await _frame()
+	var grown_bounds := grown.get_used_rect()
+	if foundation.size != Vector2i(9, 9):
+		_fail(id, "foundation is a single native 9×9 cell: %s" % foundation)
+	if grown_bounds.position.y != foundation.position.y - added_rows * 12 or grown_bounds.end.y != foundation.end.y:
+		_fail(id, "rows rise in 12 px steps while the foundation stays at its original height")
+	var patch := foundation.grow(1)
+	if grown.get_region(patch).get_used_rect() != seed.get_region(patch).get_used_rect():
+		_fail(id, "the existing cell moves or changes size as rows grow")
+
+func _check_grid_tap(series: int, goal: int, step: int, burst: bool) -> void:
+	var badge := "%s at %d" % [Growth.key(series), step]
+	tower.show_progress(series, step - 1, goal)
+	_settle_tap()
+	var before := await _frame()
+	tower.show_progress(series, step, goal)
+	tower.paint_time = float(tower.call("_tap_ms")) * 0.23
+	var during := await _frame()
+	tower.paint_time = -1.0
+	_settle_tap()
+	var after := await _frame()
+	var earlier := before.get_data()
+	var transient := during.get_data()
+	var settled := after.get_data()
+	if earlier == settled:
+		_fail(badge, "the settled frame must show the newly placed cell or row")
+	if transient == earlier or transient == settled:
+		_fail(badge, "a native mid-frame must differ from both settled states")
+	var changes_prior_cells := false
+	var paints_outside := false
+	for i in range(0, settled.size(), 4):
+		if earlier[i + 3] > 0 and (
+			transient[i] != settled[i] or transient[i + 1] != settled[i + 1] or
+			transient[i + 2] != settled[i + 2] or transient[i + 3] != settled[i + 3]
+		):
+			changes_prior_cells = true
+		if transient[i + 3] > 0 and settled[i + 3] == 0:
+			paints_outside = true
+	if (changes_prior_cells or paints_outside) != burst:
+		_fail(badge, "only a triangular row completion can animate beyond its newly added cell")
 
 func _check_stack_baseline(series: int, id: String, goal: int) -> void:
 	tower.show_progress(series, 20, goal)

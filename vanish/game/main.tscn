@@ -88,6 +88,52 @@ z_index = 2
 mouse_filter = 0
 horizontal_scroll_mode = 0
 
-[node name="Text" type="Label" parent="Details/Scroll"]
+[node name="Content" type="VBoxContainer" parent="Details/Scroll"]
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="Jump" type="Button" parent="Details/Scroll/Content"]
+visible = false
+custom_minimum_size = Vector2(0, 54)
+text = "跳關"
+
+[node name="Text" type="Label" parent="Details/Scroll/Content"]
 mouse_filter = 2
 size_flags_horizontal = 3
+
+[node name="Cheats" type="ColorRect" parent="."]
+visible = false
+z_index = 3
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0, 0, 0, 1)
+
+[node name="Body" type="VBoxContainer" parent="Cheats"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 18.0
+offset_top = 14.0
+offset_right = -18.0
+offset_bottom = -14.0
+theme_override_constants/separation = 10
+
+[node name="Header" type="HBoxContainer" parent="Cheats/Body"]
+
+[node name="Title" type="Label" parent="Cheats/Body/Header"]
+size_flags_horizontal = 3
+text = "跳關"
+
+[node name="Back" type="Button" parent="Cheats/Body/Header"]
+custom_minimum_size = Vector2(92, 54)
+flat = true
+text = "返回"
+
+[node name="Scroll" type="ScrollContainer" parent="Cheats/Body"]
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+follow_focus = true
+
+[node name="Stages" type="GridContainer" parent="Cheats/Body/Scroll"]
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4
