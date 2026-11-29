@@ -49,7 +49,7 @@ func _run() -> void:
 		if not filters.is_empty() and not filters.has(id):
 			continue
 		var goal := Growth.budget(series)
-		var expanding_grid := id in ["triangular", "rule90", "log_add", "primes", "golomb"]
+		var expanding_grid := id in ["harmonic", "inverse_sqrt", "golomb", "log_add", "triangular", "rule90", "primes"]
 		tower.stack_headroom = 76.0 if expanding_grid else 0.0
 		tower.grid_side_room = 64.0 if expanding_grid else 0.0
 		var samples := [maxi(0, goal - 1), goal + 1, 1000, 20000, 1000000]
@@ -100,7 +100,7 @@ func _check_tap(series: int, id: String, n: int, goal: int) -> void:
 
 	var drawn := settled.get_used_rect().merge(during.get_used_rect()).merge(finished.get_used_rect())
 	var bounds := Rect2i(tower.get_rect())
-	var expanding_grid := id in ["triangular", "rule90", "log_add", "primes", "golomb"]
+	var expanding_grid := id in ["harmonic", "inverse_sqrt", "golomb", "log_add", "triangular", "rule90", "primes"]
 	if expanding_grid:
 		bounds = bounds.grow_individual(roundi(tower.grid_side_room), roundi(tower.stack_headroom), roundi(tower.grid_side_room), 0)
 		if n >= 1000 and Time.get_ticks_msec() - started > 1000:

@@ -296,6 +296,9 @@ static func rule90(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> 
 	var reach := mini(now, ceili((base - a.position.y) / GRID_PITCH) + 1)
 	var mid := a.get_center().x
 	var half_view := ceili(a.size.x * 0.5 / half) + 1
+	if _rule90_lit(now, reach, half_view) < (reach + 1) * (half_view + 1) / 12: # sparse crop: zoom out
+		_rule90_whole(c, now, reach, e, active, a, base, mid)
+		return
 	for offset in range(reach, -1, -1):
 		var row := now - offset
 		var y := base - offset * GRID_PITCH + ((1.0 - e) * GRID_PITCH if active and offset > 0 else 0.0)
@@ -310,6 +313,50 @@ static func rule90(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> 
 			var j := (row >> 1) + ((column + (row & 1)) >> 1)
 			if j >= 0 and j <= row and (row & j) == j:
 				_grid_square(c, a, mid + column * half, y, ink)
+
+# Lit cells in the centred crop. Far out the centre of Rule 90 is empty for long runs of rows.
+static func _rule90_lit(now: int, reach: int, half_view: int) -> int:
+	var lit := 0
+	for offset in range(reach + 1):
+		var row := now - offset
+		for column in range(-half_view + ((row ^ half_view) & 1), half_view + 1, 2):
+			var j := (row >> 1) + ((column + (row & 1)) >> 1)
+			if j >= 0 and j <= row and (row & j) == j:
+				lit += 1
+	return lit
+
+# Zoomed out: the whole pattern from row 0 to now, which is a Sierpinski triangle. The view spans the next power
+# of two rows; everything above the current row is drawn, and the current row itself is a gold line of lit cells.
+static func _rule90_whole(c: CanvasItem, now: int, _reach: int, e: float, active: bool, a: Rect2, base: float, mid: float) -> void:
+	var span := 1
+	while span <= now:
+		span <<= 1
+	var height := minf(base - a.position.y, a.size.x * 0.46)
+	var top := Vector2(mid, base - height)
+	var cut := float(now) - (1.0 - e if active else 0.0)
+	_sierpinski(c, top, height, float(span), cut / float(span), height / float(span), DIM)
+	var y := top.y + height * cut / float(span)
+	var ink := INK.lerp(WHITE, 1.0 - e) if active else INK
+	var half_row := height * cut / float(span)
+	var px := maxi(int(half_row * 2.0), 1)
+	for i in range(px + 1):
+		var j := roundi(float(i) / float(px) * now)
+		if (now & j) == j:
+			c.draw_rect(Rect2(mid - half_row + i - 0.5, y - 1.0, 1.5, 2.5), ink)
+
+# Filled self-similar triangle down to a few pixels, keeping only the part above the cut (a fraction of its height).
+static func _sierpinski(c: CanvasItem, apex: Vector2, h: float, rows: float, cut: float, _row_px: float, ink: Color) -> void:
+	if cut <= 0.0:
+		return
+	if h < 3.0:
+		var keep := minf(cut, 1.0) * h
+		c.draw_colored_polygon(PackedVector2Array([apex, apex + Vector2(keep, keep), apex + Vector2(-keep, keep)]), ink)
+		return
+	var half := h * 0.5
+	_sierpinski(c, apex, half, rows * 0.5, cut * 2.0, _row_px, ink)
+	if cut > 0.5:
+		_sierpinski(c, apex + Vector2(-half, half), half, rows * 0.5, cut * 2.0 - 1.0, _row_px, ink)
+		_sierpinski(c, apex + Vector2(half, half), half, rows * 0.5, cut * 2.0 - 1.0, _row_px, ink)
 
 # Primes: the natural numbers in rows of twelve, newest row at the bottom. Primes are bright blocks and fall only
 # in four columns (1, 5, 7, 11); composites are small dim dots. A new prime also rings out, since it adds itself.

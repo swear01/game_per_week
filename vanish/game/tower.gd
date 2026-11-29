@@ -31,8 +31,6 @@ func show_progress(current: int, count: int, _target: int) -> void:
 	_ready_seen = true
 	series = current
 	step = count
-	if Growth.key(series) in ["log_add", "primes", "golomb"]:
-		clip_contents = false # these figures may climb behind the balance
 	_tapping = tapped and size.x >= 50.0 and not _reduced()
 	_started = Time.get_ticks_msec()
 	set_process(_tapping)
