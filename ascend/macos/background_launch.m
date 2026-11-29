@@ -70,6 +70,11 @@ static void initialize(void *unused, GDExtensionInitializationLevel level) {
         // The policy flip above leaves the Dock with a dying tile and a new one for this process. Until it
         // drops the old one (0.3-0.8 s) every tile image, Godot's own app icon included, goes to the old tile.
         // ponytail: fixed delays, the Dock gives no signal; the later ones cover a slow or hovered Dock.
+        // The delayed draws run code from this library; keep it mapped even if Godot unloads the extension.
+        Dl_info self;
+        if (dladdr((void *)initialize, &self) && self.dli_fname != NULL) {
+            dlopen(self.dli_fname, RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE);
+        }
         for (NSNumber *seconds in @[@1, @3, @10]) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, seconds.intValue * NSEC_PER_SEC),
                     dispatch_get_main_queue(), ^{ show_project_icon(); });
