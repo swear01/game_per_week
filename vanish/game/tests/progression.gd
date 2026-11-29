@@ -92,8 +92,9 @@ func _initialize() -> void:
 	passed = check_readable_balances() and passed
 	passed = check_last_increments() and passed
 	passed = check_large_carry() and passed
+	passed = check_stage_jumps() and passed
 	if passed:
-		print("Vanish: %d series, %d taps, handoffs, credit, shortcut and carried balance OK" % [Growth.count(), total])
+		print("Vanish: %d series, %d taps, handoffs, credit, shortcut, carried balance and stage jumps OK" % [Growth.count(), total])
 	else:
 		push_error("Progression regression after %d normal taps" % total)
 	quit(0 if passed else 1)
@@ -308,3 +309,44 @@ func check_large_carry() -> bool:
 	passed = passed and carried.begins_with("≥") and run.balance_text() == carried
 	passed = passed and run.balance_detail().contains("TREE(1003) − TREE(3)")
 	return passed
+
+
+func check_stage_jumps() -> bool:
+	var normal := Run.new()
+	var jumped := Run.new()
+	for position in Growth.count():
+		jumped.step = 1000000
+		if not jumped.jump_to_stage(position) or _jump_state(jumped) != _jump_state(normal):
+			push_error("Jump to %s did not match ordinary play at its opening" % Growth.key(position))
+			return false
+		jumped.advance()
+		if jumped.stage != position or jumped.step != 0 or jumped.won:
+			push_error("Jump to %s opened with an unlocked gate" % Growth.key(position))
+			return false
+		for i in normal.target():
+			normal.grow()
+			jumped.grow()
+		if not jumped.ready() or _jump_state(jumped) != _jump_state(normal):
+			push_error("Jump to %s cannot grow normally" % Growth.key(position))
+			return false
+		normal.advance()
+		jumped.advance()
+		if _jump_state(jumped) != _jump_state(normal):
+			push_error("Jump to %s did not settle normally" % Growth.key(position))
+			return false
+
+	var completed := _jump_state(jumped)
+	if not jumped.won or jumped.jump_to_stage(-1) or jumped.jump_to_stage(Growth.count()) or _jump_state(jumped) != completed:
+		push_error("An invalid jump changed the completed run")
+		return false
+	if not jumped.jump_to_stage(0) or _jump_state(jumped) != _jump_state(Run.new()):
+		push_error("Jumping backward from a completed run did not restore the opening")
+		return false
+	return true
+
+
+func _jump_state(run: Run) -> Array:
+	return [
+		run.stage, run.step, run.won, run.ready(), run.target(), run.previous_record, run.previous_title,
+		run.display_value(run.step), run.balance_text(), run.cost_text(), run.balance_detail(),
+	]
