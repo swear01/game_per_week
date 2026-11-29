@@ -86,7 +86,7 @@ func _initialize() -> void:
 	run.reset()
 	passed = passed and run.stage == 0 and run.step == 0 and not run.won
 	passed = passed and run.previous_record.is_empty() and run.previous_title.is_empty()
-	passed = passed and run.balance_text() == "1.0000000000" and not run.balance_detail().contains("TREE(")
+	passed = passed and run.balance_text() == "1" and not run.balance_detail().contains("TREE(")
 	passed = check_carried_balance() and passed
 	passed = check_integer_prices() and passed
 	passed = check_readable_balances() and passed
@@ -218,7 +218,12 @@ func check_last_increments() -> bool:
 				passed = false
 		match Growth.key(stage):
 			"pi":
+				run.step = 0
+				passed = passed and run.balance_text() == "1" and run.compact_balance() == "1"
+				run.step = 3
+				passed = passed and run.balance_text() == "1.5607225761" and run.compact_balance() == run.balance_text()
 				run.step = 58
+				passed = passed and run.balance_text() == "1.5707963268" and run.compact_balance() == run.balance_text()
 				passed = passed and run.last_increment_text() == "≈2.3327×10^−35"
 			"harmonic":
 				run.step = 3

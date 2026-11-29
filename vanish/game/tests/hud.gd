@@ -12,7 +12,7 @@ func _run() -> void:
 	var game = Main.instantiate()
 	root.add_child(game)
 	await process_frame
-	_check(game.price.text == "1.55" and game.score.text == "1.0000000000", "opening price and balance")
+	_check(game.price.text == "1.55" and game.score.text == "1", "opening price and unpadded balance")
 	_check(game.hint.text.is_empty(), "opening has no instructional caption")
 	game.grow.grab_focus()
 	_key(KEY_SHIFT)
@@ -32,7 +32,7 @@ func _run() -> void:
 	_check(game.score.text == "1.5707963268" and game.gains.get_child(-1).text.contains("35"), "polygon stays decimal and gain remains visible at step 58")
 	_check(not game.gains.get_child(-1).text.contains("≈") and not game.price.text.contains("≈"), "ordinary rounding stays off the HUD")
 	_key(KEY_ENTER)
-	_check(game.run.stage == 1 and not game.gains.get_child(-1).visible and game.stage_count.text.begins_with("2 /"), "leap clears the previous gain")
+	_check(game.run.stage == 1 and not game.gains.get_child(-1).visible and game.journey.progress > 0.0, "leap clears the previous gain")
 	game.run.stage = 4
 	game.run.step = 0
 	game._refresh()
@@ -47,6 +47,15 @@ func _run() -> void:
 	game.run.step = 78
 	game._refresh()
 	_check(game.score.text == "2↑↑79" and game.price.text == "2↑↑79", "tower magnitude appears without a formula or approximation prefix")
+	game.run.stage = game.Growth.count() - 1
+	game.run.step = game.run.target()
+	game._refresh()
+	_check(game.journey.progress < 1.0 and not game.ending.visible, "the last seam awaits Vanish")
+	_key(KEY_ENTER)
+	await create_timer(0.85).timeout
+	_check(game.ending.visible and game.journey.progress == 1.0, "the finished crystal accompanies the ending")
+	_key(KEY_ENTER)
+	_check(game.journey.progress == 0.0 and game.score.text == "1" and game.hint.text.is_empty(), "replay starts fresh")
 	print("HUD checks: %d failures" % errors)
 	quit(int(errors != 0))
 

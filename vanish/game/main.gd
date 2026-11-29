@@ -1,5 +1,6 @@
 extends Control
 
+const JourneyMark = preload("res://journey_mark.gd")
 const Run = preload("res://run.gd")
 const Growth = preload("res://growth.gd")
 const Tower = preload("res://tower.gd")
@@ -23,6 +24,9 @@ var reference_size := Vector2i.ZERO
 var backing_scale := 1.0
 var detail_content := ""
 var showing_controls := false
+var finish_reveal := 0.0
+var journey_home := Rect2()
+var journey_final := Rect2()
 var pointer_origin := Vector2.INF
 
 @onready var advance: Button = $Advance
@@ -34,7 +38,7 @@ var pointer_origin := Vector2.INF
 @onready var score: Label = $Grow/Score
 @onready var focus_mark: ColorRect = $Grow/Focus
 @onready var stage_label: Label = $Stage
-@onready var stage_count: Label = $StageCount
+@onready var journey: JourneyMark = $Journey
 @onready var gains: Control = $Gains
 @onready var hint: Label = $Hint
 @onready var tower: Tower = $Tower
@@ -216,10 +220,17 @@ func _unlock_replay() -> void:
 	_refresh()
 
 func _refresh() -> void:
-	for item in [grow, stage_label, stage_count, hint, tower, price, track]:
+	var just_won := run.won and not ending.visible
+	for item in [grow, stage_label, hint, tower, price, track]:
 		item.visible = not run.won
 	ending.visible = run.won
 	if run.won:
+		if just_won:
+			if tower._reduced():
+				_set_finish_reveal(1.0)
+			else:
+				var tween := create_tween()
+				tween.tween_method(_set_finish_reveal, 0.0, 1.0, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		action_label.text = "再玩"
 		advance.accessibility_name = "再玩"
 		advance.disabled = replay_locked
@@ -236,12 +247,14 @@ func _refresh() -> void:
 	action_label.text = "Vanish" if last else "躍遷"
 	action_label.add_theme_color_override("font_color", GOLD if ready else MUTED)
 	stage_label.text = Growth.title(run.stage)
-	stage_count.text = "%d / %d" % [run.stage + 1, Growth.count()]
 	grow.accessibility_name = "成長，餘額 " + score_text
 	advance.accessibility_name = "Vanish" if last else "躍遷，扣除 " + cost
 	hint.text = "躍遷將跳過" + Growth.title(run.stage + 1) if skip else ""
 
 	progress_fraction = clampf(float(run.step) / maxf(1.0, float(target)), 0.0, 1.0)
+	if finish_reveal > 0.0:
+		_set_finish_reveal(0.0)
+	journey.progress = journey.BEFORE_FINISH * (run.stage + progress_fraction) / Growth.count()
 	progress.color = GOLD if ready else MUTED
 	progress.size.x = track.size.x * progress_fraction
 	tower.clip_contents = Growth.key(run.stage) not in ["harmonic", "inverse_sqrt"]
@@ -306,6 +319,13 @@ func _wrap_details(content: String, limit: float) -> String:
 func _show_focus() -> void:
 	focus_mark.visible = not run.won and keyboard_focus and grow.has_focus()
 
+func _set_finish_reveal(value: float) -> void:
+	finish_reveal = value
+	journey.position = journey_home.position.lerp(journey_final.position, value)
+	journey.size = journey_home.size.lerp(journey_final.size, value)
+	if run.won:
+		journey.progress = lerpf(journey.BEFORE_FINISH, 1.0, value)
+
 func _layout() -> void:
 	_clear_gains()
 	var width := size.x
@@ -322,8 +342,9 @@ func _layout() -> void:
 	var bottom := height - margin
 
 	var title_width := content_width - leap_width - 16.0
-	_place(stage_label, left, margin, title_width, header_height - 19.0)
-	_place(stage_count, left, margin + header_height - 19.0, title_width, 19.0)
+	var badge_side := clampf(header_height * 0.48, 24.0, 38.0)
+	journey_home = Rect2(left, margin + (header_height - badge_side) * 0.5, badge_side, badge_side)
+	_place(stage_label, left + badge_side + 7, margin, title_width - badge_side - 7, header_height)
 	_place(advance, left + content_width - leap_width, margin, leap_width, header_height)
 	_place(action_label, 14.0, header_height * 0.13, leap_width - 28.0, header_height * 0.40)
 	_place(price, 14.0, header_height * 0.53, leap_width - 28.0, header_height * 0.29)
@@ -339,7 +360,13 @@ func _layout() -> void:
 	_place(tower, left, art_top, content_width, maxf(0.0, bottom - art_top))
 	tower.stack_headroom = tower.position.y
 	tower.queue_redraw()
-	_place(ending, left, score_top, content_width, bottom - score_top)
+	var room := bottom - score_top
+	var crystal_side := clampf(room * 0.29, 28.0, 116.0)
+	var caption_height := minf(100.0, room * 0.55)
+	var crystal_top := score_top + (room - crystal_side - 12.0 - caption_height) * 0.5
+	journey_final = Rect2((width - crystal_side) * 0.5, crystal_top, crystal_side, crystal_side)
+	_set_finish_reveal(finish_reveal)
+	_place(ending, left, crystal_top + crystal_side + 12.0, content_width, caption_height)
 	if details.visible:
 		_layout_details(detail_scroll.scroll_vertical)
 	_fit_text()
@@ -399,7 +426,6 @@ func _style_controls() -> void:
 	_set_style(action_label, text_font, 22, GOLD)
 	_set_style(price, numeric_font, 16, MUTED)
 	_set_style(hint, text_font, 13, MUTED)
-	_set_style(stage_count, numeric_font, 15, MUTED)
 	_set_style(score, numeric_font, 96, WHITE)
 	_set_style(ending, text_font, 36, WHITE)
 	_set_style(detail_label, text_font, 14, WHITE)
