@@ -62,8 +62,12 @@ func _tap_ms() -> float:
 		"pi": return 360.0
 		"harmonic", "inverse_sqrt": return 260.0
 		"sandpile": return 360.0
-		"partitions", "fib": return 300.0
-		"lattice_circle", "graphs": return 230.0
+		"partitions": return 300.0
+		"fib": return 380.0
+		"double", "graphs": return 300.0
+		"pi_digits": return 220.0
+		"factorial": return 340.0
+		"lattice_circle": return 230.0
 		"golomb", "wave", "log_add", "rule90": return 280.0
 		"triangular":
 			return 440.0 if Early._tri(Early._tri_root(step)) == step else 260.0
