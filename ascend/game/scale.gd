@@ -3,7 +3,7 @@ extends RefCounted
 #   num    {x}       a plain float below 10^300
 #   tower  {h, t}    10^10^…^10^t with h (a magnitude) tens, t in [6, 10^6)
 #   arrow  {r, k}    ≥ 10 ↑^r k   (lower bound only)
-#   nest   {d}       ≥ Graham's G(d): d=1 is 10↑↑↑B, each further layer 10↑^(previous)10 (lower bound only)
+#   late   {rung, n, k, label}  ≈ k × (the stage's own growth function at n), ranked by rung, n, k (lower bound only)
 # cmp() ranks by kind and is only a heuristic for picking one floor; never a proof of order.
 # Sums and differences of towers at height ≥ 2 return the larger term: the omitted
 # change moves the displayed mantissa by less than 10^-6 relative.
@@ -11,12 +11,11 @@ extends RefCounted
 const NUM := 0
 const TOWER := 1
 const ARROW := 2
-const NEST := 3
+const LATE := 3
 const LOG10_2 := 0.30102999566398120
 const FLOAT_LOG := 300.0
 const TOP_LIMIT := 1000000.0
 const DECIMALS := 5
-const NEST_BASE := 7625597484985.0 # 3 ↑↑ 3 − 2 (G(1) = 3↑↑↑(3↑↑↑3) ≥ 10↑↑↑B)
 
 
 static func num(x: float, bound: bool = false) -> Dictionary:
@@ -46,8 +45,9 @@ static func arrow(r: int, k: Dictionary) -> Dictionary:
 	return {"kind": ARROW, "r": r, "k": k, "bound": true}
 
 
-static func nest(d: int) -> Dictionary:
-	return {"kind": NEST, "d": d, "bound": true}
+# `prev` is the label at n − 1, the floor of half a term.
+static func late(rung: int, n: int, label: String, k: float = 1.0, prev: String = "") -> Dictionary:
+	return {"kind": LATE, "rung": rung, "n": n, "k": k, "label": label, "prev": prev, "bound": true}
 
 
 static func from_log(logarithm: float, bound: bool = false) -> Dictionary:
@@ -85,7 +85,11 @@ static func cmp(a: Dictionary, b: Dictionary) -> int:
 			if a.r != b.r:
 				return -1 if a.r < b.r else 1
 			return cmp(a.k, b.k)
-	return signi(a.d - b.d)
+	if a.rung != b.rung:
+		return -1 if a.rung < b.rung else 1
+	if a.n != b.n:
+		return -1 if a.n < b.n else 1
+	return signi(int(sign(a.k - b.k)))
 
 
 static func exp10(m: Dictionary) -> Dictionary:
@@ -108,12 +112,15 @@ static func scale(m: Dictionary, c: float) -> Dictionary:
 		return zero()
 	if m.kind == NUM:
 		return num(m.x * c, m.bound)
-	if m.kind == ARROW or m.kind == NEST:
+	if m.kind == LATE:
+		# k × f(n) × c; below 1 fall back to f(n−1) ≤ f(n)/2 (each term at least doubles)
+		if m.k * c >= 1.0:
+			return late(m.rung, m.n, m.label, m.k * c, m.prev)
+		return late(m.rung, m.n - 1, m.prev) if m.n > 1 and not m.prev.is_empty() else num(0.0, true)
+	if m.kind == ARROW:
 		if c >= 1.0:
 			return m # understates
-		# c ≥ 0.1: X·c ≥ 10↑^(r−1) k for X = 10↑^r k (k ≥ 3, r ≥ 2); nest(d) ≥ 4·nest(d−1)
-		if m.kind == NEST:
-			return nest(m.d - 1) if m.d > 1 else arrow(2, num(NEST_BASE))
+		# c ≥ 0.1: X·c ≥ 10↑^(r−1) k for X = 10↑^r k (k ≥ 3, r ≥ 2)
 		return arrow(m.r - 1, m.k) if m.r >= 2 and c >= 0.1 else zero()
 	if m.kind != TOWER:
 		return m
@@ -137,6 +144,8 @@ static func add(a: Dictionary, b: Dictionary) -> Dictionary:
 		return a if bound == a.bound else with_bound(a)
 	if a.kind == NUM:
 		return num(a.x + b.x, bound)
+	if a.kind == LATE and b.kind == LATE and a.rung == b.rung and a.n == b.n:
+		return late(a.rung, a.n, a.label, a.k + b.k, a.prev)
 	if a.kind == TOWER and a.h.kind == NUM and a.h.x == 1.0:
 		return tower(a.h, a.t + _log10(1.0 + _ratio(a, b)), bound)
 	return a if bound == a.bound else with_bound(a)
@@ -166,6 +175,8 @@ static func sub(a: Dictionary, b: Dictionary) -> Dictionary:
 		return num(0.0, a.bound)
 	if a.kind == NUM:
 		return num(a.x - b.x, a.bound)
+	if a.kind == LATE:
+		return a # an exact b is dwarfed by a late term
 	var both_towers: bool = a.kind == TOWER and b.kind == TOWER and a.h.kind == NUM and b.h.kind == NUM
 	if a.kind == TOWER and a.h.kind == NUM and a.h.x == 1.0:
 		var frac: float = 1.0 - b.x * pow(10.0, -a.t) if b.kind == NUM else _one_minus_exp((a.t - b.t) * log(10.0))
@@ -279,8 +290,8 @@ static func _floors(m: Dictionary) -> Array:
 			return [arrow(2, m.h), tiny]
 		ARROW:
 			return [arrow(2, m.k), tiny] if m.r > 2 else [tiny]
-		NEST:
-			return [arrow(3, num(NEST_BASE)), arrow(2, num(1e12)), tiny]
+		LATE:
+			return [late(m.rung, m.n, m.label, 1.0, m.prev), tiny]
 	return []
 
 
@@ -296,14 +307,10 @@ static func _text(m: Dictionary, decimals: int, down: bool, width: int) -> Strin
 		ARROW:
 			var arrows := "↑".repeat(m.r) if m.r <= 6 else "↑{%d}" % m.r
 			return "10%s%s" % [arrows, _wrap(_text(m.k, decimals, true, width))]
-		NEST:
-			# G(d+1) ≥ 10↑{G(d)−1}10 and G(1) ≥ B+1: d−1 layers of 10↑{·}10 over 10↑↑↑B. One layer
-			# count plus a small mantissa, so the text stays short and never ties between depths.
-			var base := "10↑↑↑" + _wrap(_plain(NEST_BASE, decimals, true))
-			if m.d == 1:
-				return base
-			var layer := "10↑{·}10" if decimals > 0 else "↑{·}"
-			return "(%s)^%d %s" % [layer, m.d - 1, base]
+		LATE:
+			if m.k < 2.0:
+				return m.label
+			return "%s×%s" % [_wrap(_plain(floorf(m.k), decimals, true)), m.label]
 	return ""
 
 

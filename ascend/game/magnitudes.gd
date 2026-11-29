@@ -5,6 +5,15 @@ extends RefCounted
 const Growth = preload("res://growth.gd")
 const Scale = preload("res://scale.gd")
 const LOG10_PHI := 0.20898764024997873
+# From Graham on each stage is its own growth function, placed at a rung of the fast-growing
+# hierarchy (G ≈ f_ω+1, FastG ≈ f_ε₀, TREE and SSCG far above, then the uncomputable beavers and
+# Rayo). Rungs rank them; the stage's own notation and a small argument name the value.
+const LATE_RUNGS := ["graham", "conway", "bowers", "fast_goodstein", "tree", "sscg", "busy_beaver",
+		"beeping_beaver", "oracle_beaver", "rayo"]
+
+
+static func is_late(stage: int) -> bool:
+	return Growth.key(stage) in LATE_RUNGS
 
 
 static func of(stage: int, n: int) -> Dictionary:
@@ -43,17 +52,9 @@ static func of(stage: int, n: int) -> Dictionary:
 			if n == 2:
 				return Scale.with_bound(Scale.tower2(Scale.num(7625597484987.0)))
 			return Scale.arrow(n, Scale.num(10.0))
-		"graham":
-			return Scale.arrow(3, Scale.num(Scale.NEST_BASE)) if n == 1 else Scale.nest(n)
-		"conway":
-			# 3→3→(n+1)→3 > G(n).
-			return Scale.nest(n)
-		"busy_beaver":
-			# BB(6) > 2↑↑↑5 and BB grows with its argument.
-			return Scale.with_bound(Scale.up2(3, 5))
-		"beeping_beaver":
-			# BBB(5) > 10^14006 and BBB grows with its argument.
-			return Scale.from_log(14006.0, true)
+		"graham", "conway", "bowers", "fast_goodstein", "tree", "sscg", "busy_beaver", "beeping_beaver", \
+		"oracle_beaver", "rayo":
+			return Scale.late(LATE_RUNGS.find(Growth.key(stage)), n, Growth.value(stage, n), 1.0, Growth.value(stage, maxi(n - 1, 0)))
 	return {}
 
 

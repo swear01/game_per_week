@@ -9,6 +9,7 @@ func _initialize() -> void:
 	var run := Run.new()
 	var total := 0
 	var passed := true
+	var late_prices: Array = []
 	for stage in Growth.count():
 		var opening := run.display_value(0)
 		var balance := run.balance_text()
@@ -17,21 +18,21 @@ func _initialize() -> void:
 		passed = passed and run.balance_text() == balance
 		var target := run.target()
 		if Growth.key(stage) == "busy_beaver":
-			passed = passed and _arrowy(run.cost_text())
+			passed = passed and run.cost_text().contains("SSCG")
 			passed = passed and run.balance_detail().contains("躍遷價 = 47,176,870 + 108×(")
 			passed = passed and run.balance_detail().contains("(SSCG(TREE(3) + 7) − SSCG(TREE(3))) + 7×(")
 
+		var gate := run._total(run._gain(stage, target, run._current_parameter()), target, false)
+		var last_shown := Scale.zero()
 		for i in target:
-			# Ready early only when the balance shown covers the price shown.
-			if run.ready() and not run.covers_price():
+			if run.ready():
 				passed = false
-			if run.balance_text() == run.cost_text() and not run.ready() and stage + 1 < Growth.count():
-				passed = false
-			for shown in [run.balance_text(), run.cost_text(), run.compact_balance(), run.compact_cost()]:
-				if shown.length() > 52 or shown.contains("↑{10↑{"):
-					passed = false
+			passed = check_leap_display(run, stage, i, gate, last_shown) and passed
+			last_shown = run._total(run._gain(stage, run.step, run._current_parameter()), run.step, true)
 			run.grow()
 		total += target
+		passed = check_leap_display(run, stage, target, gate, last_shown) and passed
+		late_prices.append(gate)
 		passed = passed and run.ready() and not run.display_rule().is_empty()
 		passed = check_public_amounts(run, "default threshold " + Growth.key(stage)) and passed
 		if Growth.key(stage) == "graphs":
@@ -48,6 +49,10 @@ func _initialize() -> void:
 		else:
 			run.advance()
 	passed = passed and run.won and total == 2586
+	for i in range(Growth.count()): # late gate prices strictly increase from stage to stage
+		if i > 0 and Growth.key(i) in Magnitudes.LATE_RUNGS and Scale.cmp(late_prices[i], late_prices[i - 1]) <= 0:
+			push_error("gate price of %s does not exceed the one before" % Growth.key(i))
+			passed = false
 	for extra: int in [0, 1, 2, 5, 6, 13, 14, 1000]:
 		run.reset()
 		for i in (run.target() + extra):
@@ -266,17 +271,16 @@ func check_last_increments() -> bool:
 				passed = passed and run.last_increment_text() == "55"
 			"conway":
 				run.step = 1
-				passed = passed and _arrowy(run.last_increment_text())
+				passed = passed and run.last_increment_text() == "3 → 3 → 2 → 3"
 				passed = passed and run.balance_detail().contains("G(78)")
 			"busy_beaver":
 				run.step = 108
-				passed = passed and _arrowy(run.last_increment_text())
+				passed = passed and run.last_increment_text().contains("SSCG")
 				passed = passed and run._numeric_increment(stage, 108, "") == 47176763.0
 			"rayo":
 				run.step = 1000000
-				passed = passed and _arrowy(run.last_increment_text())
-				passed = passed and _arrowy(run.last_increment_text())
-				passed = passed and _arrowy(run.balance_text())
+				passed = passed and run.last_increment_text() == "Rayo(999999)"
+				passed = passed and run.balance_text() == "Rayo(1000000)"
 			"square", "growing_power", "tower":
 				# Adjacent tower layers: the increment is about the new term, never ≥0.
 				run.step = {"square": 22, "growing_power": 9, "tower": 5}[Growth.key(stage)]
@@ -290,14 +294,32 @@ func check_public_amounts(run: Run, scenario: String) -> bool:
 	var valid := true
 	for amount in [run.balance_text(), run.compact_balance(), run.cost_text(), run.compact_cost(), run.last_increment_text()]:
 		var token := String(amount).replace("×10^−", "×10^")
-		if token.is_empty() or token.contains("+") or token.contains("−") or token.contains("-") or token.contains("Δ") or token.contains("Q") or token.contains("(P") or token.begins_with("B1") or token.contains("≈") or token.contains("…") or token.contains("→") or token.contains("TREE") or token.contains("Rayo") or token.contains("BB") or token.contains("G(") or token.contains("SSCG") or token.contains("2↑"):
+		if token.is_empty() or token.contains("+") or token.contains("−") or token.contains("-") or token.contains("Δ") or token.contains("Q") or token.contains("(P") or token.begins_with("B1") or token.contains("≈") or token.contains("…"):
 			push_error("%s: calculation leaked into HUD (%s)" % [scenario, amount])
 			valid = false
 	return valid
 
 
-func _arrowy(text: String) -> bool:
-	return text.begins_with("10↑") or text.begins_with("(10↑{·}10)^") or text.begins_with("(↑{·})^")
+# The leap opens exactly when the shown balance reaches the shown price; late stages keep short
+# strings and a balance that rises with every tap.
+func check_leap_display(run: Run, stage: int, tap: int, gate: Dictionary, before: Dictionary) -> bool:
+	if stage == 0 or run.won:
+		return true
+	var parameter := run._current_parameter()
+	var balance := run._total(run._gain(stage, tap, parameter), tap, true)
+	var covered := Scale.cmp(balance, gate) >= 0 or run.balance_text() == run.cost_text()
+	if covered != run.ready():
+		push_error("%s tap %d: shown balance %s vs price %s but ready=%s" % [Growth.key(stage), tap, run.balance_text(), run.cost_text(), run.ready()])
+		return false
+	if Growth.key(stage) in Magnitudes.LATE_RUNGS:
+		for shown in [run.balance_text(), run.cost_text(), run.compact_balance(), run.compact_cost(), run.last_increment_text()]:
+			if shown.length() > 24:
+				push_error("%s tap %d: %s is too long" % [Growth.key(stage), tap, shown])
+				return false
+		if tap > 0 and Scale.cmp(balance, before) <= 0:
+			push_error("%s tap %d: balance %s does not exceed the previous tap" % [Growth.key(stage), tap, run.balance_text()])
+			return false
+	return true
 
 
 func check_large_carry() -> bool:
@@ -323,7 +345,7 @@ func check_large_carry() -> bool:
 	run.advance()
 	var carried := run.balance_text()
 	run.grow()
-	passed = passed and _arrowy(carried) and run.balance_text() == carried
+	passed = passed and carried.begins_with("TREE(") and run.balance_text() == carried
 	passed = passed and run.balance_detail().contains("TREE(1003) − TREE(3)")
 	return passed
 
@@ -380,7 +402,7 @@ func check_decimal_scale() -> bool:
 	passed = _expect(Scale.text(Scale.tower2(Scale.num(5.0))) == "2.00353×10^19728", "2↑↑5") and passed
 	var power := Scale.text(Magnitudes.of(_stage_index("growing_power"), 78))
 	passed = _expect(power == "10^(2.69307×10^116)", "growing_power n78 reads %s" % power) and passed
-	var banned := ["≈", "…", "→", "TREE", "Rayo", "BB", "SSCG", "G(", "2↑", "Δ", "Q"]
+	var banned := ["≈", "…", "Δ", "Q"]
 	var run := Run.new()
 	var stage_count := Growth.count()
 	for stage in stage_count:
@@ -393,7 +415,7 @@ func check_decimal_scale() -> bool:
 				for token: String in banned:
 					if text.contains(token) or text.is_empty():
 						passed = _expect(false, "%s at %d leaks '%s' in %s" % [Growth.key(stage), point, token, text])
-			if point > 0 and run.compact_balance().length() > 25 and not _arrowy(run.compact_balance()):
+			if point > 0 and run.compact_balance().length() > 25 and not run.compact_balance().begins_with("10↑"):
 				passed = _expect(false, "%s at %d compact too long: %s" % [Growth.key(stage), point, run.compact_balance()])
 	return passed
 

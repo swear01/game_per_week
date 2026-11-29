@@ -28,18 +28,8 @@ var _settled_detail: Array[Array] = [] # [stage, price, kept], formatted in the 
 func target() -> int:
 	return Growth.safe_target(stage, _discount)
 
-# Ready once the step count reaches the gate, or the balance shown is at least the price shown
-# (the carried balance can cover a price before its step; shared by the button, glow and advance).
 func ready() -> bool:
-	if won:
-		return false
-	return step >= target() or (stage > 0 and stage + 1 < Growth.count() and covers_price())
-
-func covers_price() -> bool:
-	var parameter := _current_parameter()
-	var balance := _total(_gain(stage, step, parameter), step, true)
-	var price := _total(_gain(stage, target(), parameter), target(), false)
-	return Scale.cmp(balance, price) >= 0 or balance_text() == cost_text()
+	return not won and step >= target()
 
 func skip_price() -> String:
 	if Growth.key(stage) == "fib" and stage + 2 < Growth.count() and Growth.key(stage + 1) == "double" and Growth.budget(stage + 1) == 70:
@@ -146,11 +136,14 @@ func _increment(position: int, reached: int, parameter: String) -> Dictionary:
 func _native_difference(position: int, reached: int, from: int, parameter: String) -> Dictionary:
 	var known := _symbolic_bound(position, reached, from)
 	var best: Dictionary = Scale.with_bound(Scale.zero()) if known.is_empty() else known
-	if not parameter.is_empty():
+	if not parameter.is_empty() and not Magnitudes.is_late(position):
 		return best
 	var now := Magnitudes.of(position, reached)
 	if now.is_empty():
 		return best
+	if now.kind == Scale.LATE:
+		# gain from 0 is the term itself; an increment is at least half of it (terms at least double)
+		return now if from == 0 else Scale.scale(now, 0.5)
 	var floor_ := _doubling_floor(position, reached, from, now)
 	if not floor_.is_empty():
 		best = Scale.larger(best, floor_)
@@ -506,7 +499,6 @@ func advance() -> void:
 	var skipped := can_skip()
 	var next_stage := stage + (2 if skipped else 1)
 	var next_discount := credit()
-	step = maxi(step, target()) # a leap paid by the balance settles at the gate
 	_settle_leap(stage, step, target(), _current_parameter())
 	var record := display_value(step)
 	if _inherited_graph():
