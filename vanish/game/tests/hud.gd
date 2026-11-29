@@ -43,6 +43,25 @@ func _run() -> void:
 	_check(game.gains.get_child_count() == 0, "gains expire without input")
 	_check(game.grow.tooltip_text.is_empty() and game.advance.tooltip_text.is_empty(), "no shortcut tooltips during play")
 	game.run.reset()
+	game.run.stage = 5
+	game.run.step = 0
+	game._refresh()
+	var floor_wash: float = game.wash
+	game.run.step = game.run.target()
+	game._refresh()
+	await create_timer(0.7).timeout
+	_check(game.wash > floor_wash and game.was_ready and game.surge == 0.0, "reaching the threshold advances the wash and settles")
+	game.run.step = game.run.target() - 1
+	game._refresh()
+	game.run.step = game.run.target()
+	game._refresh()
+	_check(game.surge == 1.0, "a fresh threshold flashes")
+	for i in 6: # 5Hz taps past the threshold must not freeze the flash
+		await create_timer(0.2).timeout
+		game._grow_once()
+	await create_timer(0.3).timeout
+	_check(game.surge == 0.0 and game.run.ready(), "the flash fades despite continued taps")
+	game.run.reset()
 	game.run.stage = 21 # Single power tower, step 78 is 2↑↑79.
 	game.run.step = 78
 	game._refresh()
@@ -51,11 +70,15 @@ func _run() -> void:
 	game.run.step = game.run.target()
 	game._refresh()
 	_check(game.journey.progress < 1.0 and not game.ending.visible, "the last seam awaits Vanish")
+	await create_timer(0.5).timeout
+	_check(is_equal_approx(game.wash, game.journey.progress) and not game.has_node("Advance/Track"), "background wash is the one total-progress cue")
 	_key(KEY_ENTER)
 	await create_timer(0.85).timeout
-	_check(game.ending.visible and game.journey.progress == 1.0, "the finished crystal accompanies the ending")
+	_check(game.ending.visible and game.journey.progress == 1.0 and is_equal_approx(game.wash, 1.0), "the finished crystal accompanies the ending")
 	_key(KEY_ENTER)
 	_check(game.journey.progress == 0.0 and game.score.text == "1" and game.hint.text.is_empty(), "replay starts fresh")
+	await create_timer(0.5).timeout
+	_check(game.wash == 0.0 and game.surge == 0.0 and not game.was_ready, "replay resets the wash and flash")
 	_key(KEY_F2)
 	_check(game.cheats.visible and game.stage_grid.get_child_count() == game.Growth.count(), "F2 opens the stage picker")
 	_key(KEY_ESCAPE)
