@@ -1,8 +1,47 @@
 // Loaded only by the isolated macOS playtest launcher, before Godot shows its window.
 #import <AppKit/AppKit.h>
+#include <dlfcn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include "gdextension_interface.h"
+
+// Godot keeps Godot.app's own Dock icon. Draw the project icon on the standard
+// macOS tile instead: 824/1024 rounded square, 185.4 corner radius, drop shadow.
+static void show_project_icon(void) {
+    Dl_info info;
+    if (!dladdr((void *)show_project_icon, &info) || info.dli_fname == NULL) {
+        return;
+    }
+    NSString *project = [[[NSString stringWithUTF8String:info.dli_fname]
+            stringByDeletingLastPathComponent] stringByDeletingLastPathComponent];
+    NSImage *art = [[NSImage alloc] initWithContentsOfFile:[project stringByAppendingPathComponent:@"icon.svg"]];
+    if (art == nil) {
+        return;
+    }
+    NSImage *icon = [NSImage imageWithSize:NSMakeSize(1024, 1024) flipped:NO drawingHandler:^BOOL(NSRect bounds) {
+        NSBezierPath *tile = [NSBezierPath bezierPathWithRoundedRect:NSMakeRect(100, 100, 824, 824)
+                xRadius:185.4 yRadius:185.4];
+        [NSGraphicsContext saveGraphicsState];
+        NSShadow *shadow = [[NSShadow alloc] init];
+        shadow.shadowColor = [NSColor colorWithWhite:0 alpha:0.3];
+        shadow.shadowOffset = NSMakeSize(0, -10);
+        shadow.shadowBlurRadius = 20;
+        [shadow set];
+        [[NSColor blackColor] setFill];
+        [tile fill];
+        [NSGraphicsContext restoreGraphicsState];
+        NSGradient *glow = [[NSGradient alloc] initWithStartingColor:[NSColor colorWithWhite:0.17 alpha:1]
+                endingColor:[NSColor colorWithWhite:0.05 alpha:1]];
+        [glow drawInBezierPath:tile angle:-90];
+        [art drawInRect:NSMakeRect(212, 212, 600, 600)];
+        return YES;
+    }];
+    NSImageView *view = [NSImageView imageViewWithImage:icon];
+    view.frame = NSMakeRect(0, 0, NSApp.dockTile.size.width, NSApp.dockTile.size.height);
+    view.imageScaling = NSImageScaleProportionallyUpOrDown;
+    NSApp.dockTile.contentView = view;
+    [NSApp.dockTile display];
+}
 
 static void initialize(void *unused, GDExtensionInitializationLevel level) {
     if (NSApp == nil) {
@@ -28,6 +67,7 @@ static void initialize(void *unused, GDExtensionInitializationLevel level) {
             fputs("Cannot restore normal Ascend window interaction.\n", stderr);
             exit(EXIT_FAILURE);
         }
+        show_project_icon();
         for (NSWindow *window in NSApp.windows) {
             if (window.isVisible) {
                 [window orderBack:nil];
