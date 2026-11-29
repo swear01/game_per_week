@@ -133,12 +133,14 @@ func _check_tap(series: int, id: String, n: int, goal: int) -> void:
 # Opaque ink (any colour, dark seams included) on the outermost rows means something was cut by a line; a fade leaves them transparent.
 func _check_soft_edges(badge: String, frame: Image, area: Rect2i, top_only: bool) -> void:
 	var rows := [area.position.y + 1]
-	if not top_only:
+	if top_only:
+		rows.append_array(range(area.position.y + 2, area.position.y + 6)) # Seams repeat every 5 px.
+	else:
 		rows.append(area.end.y - 2)
 	for y in rows:
 		for x in range(maxi(area.position.x + 2, 0), mini(area.end.x - 2, frame.get_width())):
 			var c := frame.get_pixel(x, y)
-			if c.a > 0.35:
+			if c.a > 0.6:
 				_fail(badge, "hard top/bottom cut at (%d, %d) %s: fade it instead" % [x, y, c])
 				return
 

@@ -208,8 +208,8 @@ static func fade_rect(c: CanvasItem, r: Rect2, ink: Color, low: float, high: flo
 			continue
 		var a0 := Color(ink, ink.a * edge_fade(y0, low, high, width))
 		var a1 := Color(ink, ink.a * edge_fade(y1, low, high, width))
-		if a0 == a1:
-			c.draw_rect(Rect2(r.position.x, y0, r.size.x, y1 - y0), a0)
+		if a0 == a1 or y1 - y0 < 0.5 or r.size.x < 0.5: # Slivers can't be triangulated; a flat tint is invisible.
+			c.draw_rect(Rect2(r.position.x, y0, r.size.x, y1 - y0), a0.lerp(a1, 0.5))
 		else:
 			c.draw_polygon(
 				PackedVector2Array([Vector2(r.position.x, y0), Vector2(r.end.x, y0), Vector2(r.end.x, y1), Vector2(r.position.x, y1)]),
