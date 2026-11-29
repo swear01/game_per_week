@@ -439,6 +439,12 @@ static func _graph_choices(p: Diagram, n: int, e: float) -> void:
 				var ink := _age_ink(float(v - 2 - y) - 1.0 + e)
 				ink.a = thin
 				batch.add(spot[x], spot[y], ink, 0.9)
+	# The point sliding into the cloud keeps its chords while it goes, fading out over the tap.
+	if first > 0:
+		var sinking: Vector2 = place.call(first - 1)
+		for y in range(first, v - 1):
+			if _edge_on(first - 1, y, 0):
+				batch.add(sinking, spot[y], Color(_age_ink(float(v - 2 - y) - 1.0 + e), thin * (1.0 - e)), 0.9)
 	# The newest point's candidates sweep round the ring, oldest neighbour first.
 	for j in range(first, v - 1):
 		var reveal := clampf(e * 1.7 - 0.7 * float(j - first) / maxi(ring - 1, 1), 0.0, 1.0)
@@ -456,7 +462,7 @@ static func _graph_choices(p: Diagram, n: int, e: float) -> void:
 				batch.add(newest, newest.lerp(place.call(j), e), Color(GOLD, 0.45), 0.8)
 		for j in range(lo, first):
 			var at: Vector2 = place.call(j)
-			batch.add(at - Vector2(1.0, 0), at + Vector2(1.0, 0), Color(_age_ink(float(v - 1 - j)), 0.7), 2.0)
+			batch.add(at - Vector2(1.0, 0), at + Vector2(1.0, 0), Color(EDGE, 0.7), 2.0)
 	batch.flush()
 	for j in range(first, v):
 		var ink := GOLD if j == v - 1 else _age_ink(float(v - 1 - j) - 1.0 + e)
