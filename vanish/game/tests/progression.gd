@@ -86,7 +86,7 @@ func _initialize() -> void:
 	run.reset()
 	passed = passed and run.stage == 0 and run.step == 0 and not run.won
 	passed = passed and run.previous_record.is_empty() and run.previous_title.is_empty()
-	passed = passed and run.balance_text() == "1" and not run.balance_detail().contains("TREE(")
+	passed = passed and run.balance_text() == "1.0000000000" and not run.balance_detail().contains("TREE(")
 	passed = check_carried_balance() and passed
 	passed = check_integer_prices() and passed
 	passed = check_readable_balances() and passed

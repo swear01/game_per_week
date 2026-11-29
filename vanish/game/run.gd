@@ -96,10 +96,7 @@ func compact_cost() -> String:
 
 func _visible_balance(width: int) -> String:
 	if stage == 0:
-		var value := Polygon.value(step)
-		if value.length() <= width:
-			return value
-		return value.left(width - 1).trim_suffix(".") + "…"
+		return "%.10f" % (1.0 + _numeric_gain(stage, step, ""))
 	return _visible_amount(step, true, false, width)
 
 func _visible_cost(width: int) -> String:
