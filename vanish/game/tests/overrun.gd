@@ -64,6 +64,8 @@ func _run() -> void:
 			await _check_golomb_tape(series, goal)
 		if id in ["fib", "lattice_circle", "graphs"]:
 			await _check_visible_tap(series, goal, 2, id)
+		if series >= 19:
+			await _check_visible_tap(series, goal, 1, id)
 		if id == "wave":
 			await _check_visible_tap(series, goal, 7, "wave cursor")
 		if id == "triangular":
@@ -342,8 +344,9 @@ func _check_visible_tap(series: int, goal: int, step: int, badge: String) -> voi
 	_settle_tap()
 	var before := await _frame()
 	tower.show_progress(series, step, goal)
-	tower.set("_started", Time.get_ticks_msec() - roundi(float(tower.call("_tap_ms")) * 0.25))
+	tower.paint_time = float(tower.call("_tap_ms")) * 0.25
 	var during := await _frame()
+	tower.paint_time = -1.0
 	_settle_tap()
 	var final := await _frame()
 	var intermediate := during.get_data()

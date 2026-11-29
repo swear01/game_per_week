@@ -1,6 +1,8 @@
 extends RefCounted
 
 const Growth = preload("res://growth.gd")
+const LateSequences = preload("res://late_sequences.gd")
+const Late = preload("res://late_power_motion.gd")
 const GOLD := Color("#d9c58b")
 const WHITE := Color("#e9e6dd")
 const GRAY := Color("#8a8678")
@@ -81,24 +83,12 @@ static func draw(canvas: Control, key: String, step: int, phase: float, area: Re
 			_insert(p, n, ease)
 		"graphs":
 			_graph_choices(p, n, ease)
-		"square", "growing_power":
-			_powers(p, n, ease, key == "square")
-		"tower", "tower_double", "tower_in_tower":
-			_towers(p, key, n, ease)
+		"square", "growing_power", "tower", "tower_double", "tower_in_tower", \
 		"triple", "quadruple", "quintuple", "sextuple", "variable_arrows":
-			_arrow_operation(p, key, n, ease)
-		"graham", "conway":
-			_feedback(p, key, n)
-		"bowers":
-			_bowers(p, n)
-		"fast_goodstein":
-			_rewrite(p, n)
-		"tree", "sscg":
-			_graph_sequence(p, n, key == "tree")
-		"busy_beaver", "beeping_beaver", "oracle_beaver":
-			_beaver(p, key, n, ease)
-		"rayo":
-			_symbol_budget(p, n, ease)
+			Late.draw(p, key, n, ease)
+		"graham", "conway", "bowers", "fast_goodstein", "tree", "sscg", "busy_beaver", "beeping_beaver", "oracle_beaver", "rayo":
+			var machine := _busy_tape(n) if key == "busy_beaver" and n <= 107 else {}
+			LateSequences.draw(p, key, n, ease, machine)
 		_:
 			return
 
@@ -180,10 +170,11 @@ static func _pi(p: Diagram, n: int, phase: float) -> void:
 
 
 static func _digit_slot(p: Diagram, x: float, index: int, active: bool, rise: float) -> void:
-	p.frame(x, 5, 7, 15, GOLD if active else EDGE)
 	if index < 0 or index >= Growth.PI_DIGITS.length():
+		# Unknown place: a lone dot above the baseline; a known 0 is a bar sitting on it.
+		p.dot(x + 3.5, 12, GOLD, 1.8)
 		return
-	# Height encodes its digit; the baseline distinguishes a known zero from an unknown place.
+	# Height encodes its digit; a known zero is the shortest bar.
 	var digit := int(Growth.PI_DIGITS[index])
 	var height := (1.0 + digit * 1.25) * rise
 	p.box(x + 1.5, 19 - height, 4, height, GOLD if active else GRAY)
@@ -229,212 +220,6 @@ static func _graph_choices(p: Diagram, n: int, phase: float) -> void:
 	p.dot(destination.x, destination.y, GOLD, lerpf(1.4, 2.0, progress))
 
 
-static func _powers(p: Diagram, n: int, phase: float, square: bool) -> void:
-	if n == 0:
-		_pile(p, 34, 16, 2, GOLD)
-		return
-	if square:
-		# The previous value is the side of the square; five cells are only a sample.
-		var amount: int = [2, 4, 5][mini(n - 1, 2)]
-		_pile(p, 15, 18, int(amount), GRAY)
-		p.arrow(25, 12, 10)
-		for y in range(amount):
-			for x in range(amount):
-				var current := y == amount - 1 or x == amount - 1
-				var y_offset := (1 - phase) * 2 if n <= 2 and y == amount - 1 else 0.0
-				p.box(46 + x * 3, 5 + y * 3 - y_offset, 2, 2, GOLD if current else EDGE)
-		return
-	var amount := mini(n, 4) + 1
-	for i in range(amount):
-		p.frame(8 + i * 6, 10, 5, 7, GRAY if i < amount - 1 else GOLD)
-	p.arrow(43, 12, 7)
-	p.frame(53, 10, 7, 9, GRAY)
-
-
-static func _towers(p: Diagram, key: String, n: int, phase: float) -> void:
-	if key == "tower":
-		_stack(p, 36, 20, mini(n, 8) + 1, phase if n > 0 else 1.0)
-		return
-	if key == "tower_double":
-		var old_height := 1 << mini(maxi(n - 1, 0), 4)
-		var new_height := 1 << mini(n, 4)
-		_stack(p, 19, 20, old_height, 1)
-		p.arrow(29, 12, 15)
-		_stack(p, 54, 20, new_height, phase if n > 0 else 1.0)
-		return
-	var outer_height: int = [2, 4, 16, 65536][mini(n, 3)]
-	_stack(p, 17, 20, mini(n, 8) + 1, phase if n > 0 else 1.0)
-	p.stroke(Vector2(24, 13), Vector2(35, 13), GOLD)
-	p.stroke(Vector2(35, 13), Vector2(35, 6), GOLD)
-	p.arrow(35, 6, 12)
-	_stack(p, 55, 20, outer_height, phase if n == 1 else 1.0)
-
-
-static func _stack(p: Diagram, center: int, floor_y: int, height: int, phase: float) -> void:
-	var bands := mini(height, 8)
-	for i in range(bands):
-		var width := maxi(4, 12 - i)
-		var newest := i == bands - 1
-		var y := float(floor_y - 2 * (i + 1))
-		if newest and height == bands:
-			y -= (1 - phase) * 2
-		p.box(center - width * 0.5, y, width, 1, GOLD if newest else GRAY)
-		p.box(center - width * 0.5, y + 1, width, 1, SHADE)
-
-
-static func _arrow_operation(p: Diagram, key: String, n: int, phase: float) -> void:
-	var rank := 3
-	match key:
-		"quadruple":
-			rank = 4
-		"quintuple":
-			rank = 5
-		"sextuple":
-			rank = 6
-		"variable_arrows":
-			rank = mini(n, 5) + 1
-	var variable := key == "variable_arrows"
-	var y := lerpf(4.0, 6.0, phase) if variable and n >= 1 and n <= 5 else 6.0
-	_pile(p, 8, 13, 3 if variable else 2, GRAY)
-	var origin := 35.0 - rank * 2
-	p.arrows_up(origin, 6, rank - 1, GOLD)
-	p.arrows_up(origin + (rank - 1) * 4, y, 1, GOLD)
-	var operand := 3 if variable else mini(n, 5) + (1 if rank == 3 else 2)
-	_pile(p, 55, 17, operand, GRAY)
-	if not variable:
-		p.stroke(Vector2(35, 12), Vector2(35, 15))
-		p.arrows_up(35.0 - (rank - 1) * 2, 16, rank - 1, GRAY)
-		p.arrow(49, 19, 10, EDGE)
-
-
-static func _feedback(p: Diagram, key: String, n: int) -> void:
-	if key == "conway":
-		for i in range(4):
-			_pile(p, 8 + i * 17, 14, mini(n, 5) + 1 if i == 2 else 3, GOLD if i == 2 else GRAY)
-			if i < 3:
-				p.arrow(15 + i * 17, 11, 7, EDGE)
-		p.stroke(Vector2(61, 15), Vector2(61, 21))
-		p.stroke(Vector2(61, 21), Vector2(44, 21))
-		p.stroke(Vector2(44, 21), Vector2(44, 15), GOLD)
-		return
-	if n == 0:
-		_pile(p, 34, 17, 4, GOLD)
-		return
-	_pile(p, 9, 14, 3, GRAY)
-	p.arrows_up(20, 8, 4 if n == 1 else 1, GOLD)
-	_pile(p, 38, 14, 3, GRAY)
-	p.arrow(44, 10, 7)
-	p.frame(53, 6, 12, 9, GOLD)
-	p.box(56, 9, 6, 3, GOLD)
-	p.stroke(Vector2(59, 16), Vector2(59, 20), GOLD)
-	p.stroke(Vector2(59, 20), Vector2(23, 20), GOLD)
-	p.stroke(Vector2(23, 20), Vector2(23, 14), GOLD)
-
-
-static func _bowers(p: Diagram, n: int) -> void:
-	if n == 0:
-		p.frame(27, 6, 18, 11, EDGE)
-		for i in range(2):
-			p.box(31 + 6 * i, 9, 3, 5, GOLD)
-		return
-	var amount := mini(n, 3) + 2
-	p.frame(6, 7, 25, 10, EDGE)
-	for i in range(amount):
-		p.box(9 + 4 * i, 10, 2, 4, GOLD if i == amount - 1 else GRAY)
-	p.arrow(34, 12, 8)
-	p.frame(45, 4, 20, 16, GOLD)
-	for y in range(2):
-		for x in range(3):
-			var active := x == 2 and y == 1
-			p.frame(48 + x * 5, 7 + y * 5, 4, 4, WHITE if active else EDGE)
-
-
-static func _rewrite(p: Diagram, n: int) -> void:
-	p.frame(7, 6, 19, 13, EDGE)
-	p.frame(46, 6, 19, 13, EDGE)
-	for i in range(4):
-		p.box(11 + 3 * i, 10 - i, 2, 7 + i, GRAY)
-		if i != 3:
-			p.box(50 + 3 * i, 10 - i, 2, 7 + i, GOLD)
-		else:
-			p.box(50 + 3 * i, 20, 2, 1, EDGE)
-	p.arrow(30, 12, 12)
-
-
-static func _graph_sequence(p: Diagram, n: int, trees: bool) -> void:
-	if trees:
-		p.dot(11, 11, GOLD)
-		if n > 0:
-			p.stroke(Vector2(28, 7), Vector2(28, 16), EDGE)
-			p.dot(28, 7, WHITE)
-			p.dot(28, 16, WHITE)
-			p.dot(42, 11, WHITE)
-		if n > 1:
-			p.stroke(Vector2(58, 6), Vector2(52, 16), EDGE)
-			p.stroke(Vector2(58, 6), Vector2(64, 16), EDGE)
-			p.dot(58, 6, GRAY)
-			p.dot(52, 16, GRAY)
-			p.dot(64, 16, GRAY)
-		return
-	# One representative subcubic graph followed by smaller candidates.
-	var points := [Vector2(12, 8), Vector2(23, 8), Vector2(12, 17), Vector2(23, 17)]
-	for edge in [[0, 1], [0, 2], [1, 3], [2, 3], [1, 2]]:
-		p.stroke(points[edge[0]], points[edge[1]], EDGE)
-	for i in range(points.size()):
-		p.dot(points[i].x, points[i].y, GRAY)
-	p.arrow(31, 12, 9, EDGE)
-	var limit := mini(n, 3) + 2
-	for i in range(limit):
-		p.dot(46 + i * 4, 11, GOLD if i == limit - 1 else GRAY)
-	# The gray sample graph is separate from the gold vertices in the new allowance.
-	for i in range(mini(n, 5)):
-		p.box(46 + i * 4, 17, 2, 2, GOLD)
-
-
-static func _beaver(p: Diagram, key: String, n: int, phase: float) -> void:
-	if key == "busy_beaver" and n <= 107:
-		_draw_busy_tape(p, n, phase)
-		return
-	# The state allowance is known here. The pictures are machine classes, not tapes of winners.
-	var states := mini(n - 103, 6) if key == "busy_beaver" else mini(n, 5) + 1
-	for i in range(states):
-		var x := 36 - (states - 1) * 4.5 + 9 * i
-		p.frame(x - 3, 9, 6, 6, GOLD if i == states - 1 else EDGE)
-		if i < states - 1:
-			p.stroke(Vector2(x + 3, 12), Vector2(x + 6, 12), GRAY)
-	if key == "beeping_beaver":
-		p.stroke(Vector2(29, 6), Vector2(43, 6), EDGE)
-		p.box(45, 3, 2, 4, GOLD)
-	elif key == "oracle_beaver":
-		p.frame(22, 1, 19, 5, EDGE)
-		p.stroke(Vector2(32, 6), Vector2(32, 9), GOLD)
-		p.box(31, 7, 2, 1, GOLD)
-
-
-static func _draw_busy_tape(p: Diagram, n: int, phase: float) -> void:
-	var machine := _busy_tape(n)
-	var tape: Dictionary = machine.tape
-	var head := int(machine.head)
-	var prior_head := int(machine.prior_head)
-	var written := prior_head
-	var shift := float(head - prior_head) * (1 - phase) * 6
-	for i in range(-1, 10):
-		var x := 10 + i * 6 + shift
-		var address := head - 4 + i
-		var value := int(tape.get(address, 0))
-		if phase < 0.5 and address == written:
-			value = int(machine.prior_value)
-		p.frame(x, 8, 5, 7, GOLD if x >= 33 and x < 39 else EDGE)
-		if value != 0:
-			p.box(x + 1, 10, 3, 3, GRAY)
-	p.box(35, 4, 3, 2, WHITE)
-	var state := int(machine.prior_state if phase < 0.5 else machine.state)
-	for i in range(4):
-		p.box(29 + 4 * i, 17, 2, 2, GOLD if i == state else EDGE)
-	if state < 0:
-		p.box(46, 17, 3, 2, WHITE)
-
-
 static func _busy_tape(steps: int) -> Dictionary:
 	# Only the proven 107-step trace is simulated.
 	var tape := {}
@@ -457,12 +242,3 @@ static func _busy_tape(steps: int) -> Dictionary:
 		"tape": tape, "head": head, "state": state,
 		"prior_head": prior_head, "prior_state": prior_state, "prior_value": prior_value,
 	}
-
-
-static func _symbol_budget(p: Diagram, n: int, phase: float) -> void:
-	var length := mini(8, n)
-	p.frame(15, 6, 42, 12, EDGE)
-	for i in range(length):
-		var x := 18 + i * 4.5
-		var height := phase * 5.0 if n <= 8 and i == length - 1 else 5.0
-		p.box(x, 14 - height, 2, height, GOLD if i == length - 1 else GRAY)

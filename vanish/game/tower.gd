@@ -9,6 +9,8 @@ const WHITE := Color("#e9e6dd")
 const Growth = preload("res://growth.gd")
 const Early = preload("res://early_patterns.gd")
 const Large = preload("res://large_patterns.gd")
+const Late = preload("res://late_power_motion.gd")
+const LateSequences = preload("res://late_sequences.gd")
 
 const TAP_MS := 130.0
 # Both reciprocal sums use the same fixed linear scale at a given viewport size.
@@ -53,6 +55,11 @@ func _ready() -> void:
 	set_process(false)
 
 func _tap_ms() -> float:
+	var late := Late.tap_ms(Growth.key(series))
+	if late > 0.0:
+		return late
+	if series >= 29:
+		return LateSequences.tap_ms(Growth.key(series))
 	match Growth.key(series):
 		"sandpile": return 360.0
 		"partitions", "fib": return 300.0

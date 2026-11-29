@@ -26,15 +26,17 @@ var backing_scale := 1.0
 var detail_content := ""
 var showing_controls := false
 var finish_reveal := 0.0
-var journey_home := Rect2()
 var journey_final := Rect2()
 var pointer_origin := Vector2.INF
+var wash := 0.0 # displayed journey fraction behind the HUD
+var surge := 0.0
+var was_ready := false
+var wash_tween: Tween
+var surge_tween: Tween
 
 @onready var advance: Button = $Advance
 @onready var action_label: Label = $Advance/Action
 @onready var price: Label = $Advance/Price
-@onready var track: ColorRect = $Advance/Track
-@onready var progress: ColorRect = $Advance/Track/Progress
 @onready var grow: Button = $Grow
 @onready var score: Label = $Grow/Score
 @onready var focus_mark: ColorRect = $Grow/Focus
@@ -296,10 +298,14 @@ func _unlock_replay() -> void:
 
 func _refresh() -> void:
 	var just_won := run.won and not ending.visible
-	for item in [grow, stage_label, hint, tower, price, track]:
+	for item in [grow, stage_label, hint, tower, price]:
 		item.visible = not run.won
 	ending.visible = run.won
 	if run.won:
+		if wash_tween:
+			wash_tween.kill()
+		_stop_surge()
+		was_ready = false
 		if just_won:
 			if tower._reduced():
 				_set_finish_reveal(1.0)
@@ -322,7 +328,7 @@ func _refresh() -> void:
 	action_label.text = "Vanish" if last else "躍遷"
 	action_label.add_theme_color_override("font_color", GOLD if ready else MUTED)
 	stage_label.text = Growth.title(run.stage)
-	grow.accessibility_name = "成長，餘額 " + score_text
+	grow.accessibility_name = "成長，餘額 %s，整局第 %d / %d 系" % [score_text, run.stage + 1, Growth.count()]
 	advance.accessibility_name = "Vanish" if last else "躍遷，扣除 " + cost
 	hint.text = "躍遷將跳過" + Growth.title(run.stage + 1) if skip else ""
 
@@ -330,12 +336,54 @@ func _refresh() -> void:
 	if finish_reveal > 0.0:
 		_set_finish_reveal(0.0)
 	journey.progress = journey.BEFORE_FINISH * (run.stage + progress_fraction) / Growth.count()
-	progress.color = GOLD if ready else MUTED
-	progress.size.x = track.size.x * progress_fraction
+	_move_wash(journey.progress, ready)
 	tower.clip_contents = Growth.key(run.stage) not in ["harmonic", "inverse_sqrt", "triangular", "rule90"]
 	tower.show_progress(run.stage, run.step, target)
 	_fit_text()
 	_show_focus()
+
+func _move_wash(target: float, ready: bool) -> void:
+	if wash_tween:
+		wash_tween.kill()
+	if not ready or tower._reduced():
+		_stop_surge()
+	if tower._reduced():
+		wash = target
+	else:
+		wash_tween = create_tween()
+		wash_tween.tween_method(_set_wash, wash, target, 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		if ready and not was_ready:
+			surge = 1.0
+			surge_tween = create_tween() # separate, so later taps never freeze the flash
+			surge_tween.tween_method(_set_surge, 1.0, 0.0, 0.6)
+	was_ready = ready
+	queue_redraw()
+
+func _stop_surge() -> void:
+	if surge_tween:
+		surge_tween.kill()
+	surge = 0.0
+
+func _set_wash(value: float) -> void:
+	wash = value
+	queue_redraw()
+
+func _set_surge(value: float) -> void:
+	surge = value
+	queue_redraw()
+
+func _draw() -> void:
+	if wash <= 0.0:
+		return
+	var rise := size.y * lerpf(0.9, 1.0, finish_reveal) * wash
+	var top := size.y - rise
+	draw_rect(Rect2(0.0, top, size.x, rise), Color(GOLD, 0.07))
+	if run.won:
+		return
+	var slice := minf(rise, size.y * 0.9 / Growth.count())
+	var edge := Color(GOLD, 0.38 + 0.4 * surge if run.ready() else 0.22)
+	draw_rect(Rect2(0.0, top, size.x, slice), Color(GOLD, 0.06 + 0.18 * surge + (0.04 if run.ready() else 0.0)))
+	draw_rect(Rect2(0.0, top, size.x, 2.0), edge)
 
 func _toggle_details() -> void:
 	showing_controls = false
@@ -399,8 +447,13 @@ func _show_focus() -> void:
 
 func _set_finish_reveal(value: float) -> void:
 	finish_reveal = value
-	journey.position = journey_home.position.lerp(journey_final.position, value)
-	journey.size = journey_home.size.lerp(journey_final.size, value)
+	if run.won:
+		wash = lerpf(journey.BEFORE_FINISH, 1.0, value)
+	queue_redraw()
+	journey.visible = run.won # the wash carries total progress in play; the crystal is the ending emblem
+	journey.modulate.a = value
+	journey.position = journey_final.position
+	journey.size = journey_final.size
 	if run.won:
 		journey.progress = lerpf(journey.BEFORE_FINISH, 1.0, value)
 
@@ -421,14 +474,10 @@ func _layout() -> void:
 	var bottom := height - margin
 
 	var title_width := content_width - leap_width - 16.0
-	var badge_side := clampf(header_height * 0.48, 24.0, 38.0)
-	journey_home = Rect2(left, margin + (header_height - badge_side) * 0.5, badge_side, badge_side)
-	_place(stage_label, left + badge_side + 7, margin, title_width - badge_side - 7, header_height)
+	_place(stage_label, left, margin, title_width, header_height)
 	_place(advance, left + content_width - leap_width, margin, leap_width, header_height)
 	_place(action_label, 14.0, header_height * 0.13, leap_width - 28.0, header_height * 0.40)
 	_place(price, 14.0, header_height * 0.53, leap_width - 28.0, header_height * 0.29)
-	_place(track, 0.0, header_height - 3.0, leap_width, 3.0)
-	_place(progress, 0.0, 0.0, leap_width * progress_fraction, 3.0)
 	_place(grow, left, score_top, content_width, bottom - score_top)
 	planned_score_height = roundf(score_height)
 	# Clear the old line minimum before shrinking the label on window resize.
