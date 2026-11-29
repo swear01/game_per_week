@@ -19,10 +19,10 @@ static func draw(c: CanvasItem, key: String, now: int, before: int, e: float, a:
 	match key:
 		"golomb": golomb(c, now, before, e, a)
 		"wave": wave(c, now, before, e, a)
-		"log_add": log_add(c, now, a)
+		"log_add": log_add(c, now, before, e, a)
 		"triangular": triangular(c, now, before, e, a)
 		"rule90": rule90(c, now, before, e, a)
-		"primes": primes(c, now, a)
+		"primes": primes(c, now, before, e, a)
 		"lattice_circle": lattice(c, now, before, e, a)
 		"sandpile": sandpile(c, now, before, e, a)
 		"square_partitions": squares(c, Growth.square_partition_size(now), a)
@@ -136,243 +136,209 @@ static func _sand(x: int, k: int, m: int) -> int:
 		return 0
 	return 1 if ax <= m + 1 else 0
 
-# A fixed-height tape. The holes separate cells; shade and a seam separate real runs.
+# Nothing here clips to the stage: a figure may rise behind the balance, and only its pixels are bounded.
+# Fade toward an edge of the drawing area so nothing is cut by a hard line.
+static func _edge_fade(position: float, low: float, high: float, width: float) -> float:
+	return clampf(minf(position - low, high - position) / width, 0.0, 1.0)
+
+# Golomb: the stair of terms. Column i is G(i) blocks tall, so each height v is a flat run of G(v) columns: the stair
+# describes its own step lengths. Fixed block size; the camera keeps the newest column on the centre line.
 static func golomb(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> void:
+	const COLUMN := 9.0
+	const BLOCK := 5.0
 	var head := mini(now, INT_MAX - 4) + 1
-	var cw := clampf(floorf(a.size.x / 12.0), 24.0, 44.0)
-	var height := minf(54.0, a.size.y * 0.60)
-	var slots := clampi(floori(a.size.x / cw), 1, 12)
-	var hi := head + mini(3, slots - 1)
-	var lo := maxi(1, hi - slots + 1)
-	var x0 := a.get_center().x - slots * cw / 2.0
-	var y := a.get_center().y - height * 0.5
-	var hole := minf(cw * 0.085, height * 0.09)
-	# Paper travels horizontally only when the head would leave its window.
-	var scrolling := lo > 1 and before < now and e < 1.0
-	var shift := (1.0 - e) if scrolling else 0.0
-	var tape := Rect2(x0, y, slots * cw, height)
-	var previous := Growth.golomb(lo - 1 if scrolling else lo)
-	for relative in range(-1 if scrolling else 0, hi - lo + 1):
-		var i := lo + relative
+	var tapping := before < now
+	var focus := float(head) - (1.0 - e if tapping else 0.0)
+	var mid := a.get_center().x
+	var ground := a.end.y - 2.0
+	var first := maxi(1, floori(focus - (mid - a.position.x) / COLUMN) - 1)
+	var last := mini(head, ceili(focus + (a.end.x - mid) / COLUMN) + 1)
+	for i in range(first, last + 1):
 		var value := Growth.golomb(i)
-		var x := x0 + (relative + shift) * cw
-		var color := FILL if value & 1 else SHADE
+		var x := roundf(mid + (float(i) - focus) * COLUMN - COLUMN * 0.5)
+		var rise := float(value) * BLOCK
+		var color := INK
 		if i == head:
-			color = INK
-		elif i > head:
-			color = color.darkened(0.35)
-		var visible := Rect2(x, y, cw, height).intersection(tape)
-		if visible.has_area():
-			c.draw_rect(visible, color)
-		if value != previous and x > tape.position.x and x < tape.end.x:
-			c.draw_line(Vector2(x - 0.5, y - 2.0), Vector2(x - 0.5, y + height + 2.0), DIM, 1.0)
-		previous = value
+			rise *= e if tapping else 1.0
+		else:
+			color = DIM if value & 1 else OUTLINE
+		color.a *= _edge_fade(x + COLUMN * 0.5, a.position.x, a.end.x, 3.0 * COLUMN)
+		var top := maxf(ground - rise, a.position.y)
+		c.draw_rect(Rect2(x, top, COLUMN - 1.0, ground - top), color)
+		var seams := PackedVector2Array()
+		var y := ground - BLOCK
+		while y > top:
+			seams.append(Vector2(x, roundf(y)))
+			seams.append(Vector2(x + COLUMN - 1.0, roundf(y)))
+			y -= BLOCK
+		if not seams.is_empty():
+			c.draw_multiline(seams, Color(SHADE, color.a), 1.0)
 
-		var center := x + cw * 0.5
-		if center - hole >= tape.position.x and center + hole <= tape.end.x:
-			for row in [0.18, 0.82]:
-				c.draw_circle(Vector2(center, y + height * row), hole, Color.BLACK, true, -1.0, true)
-
-# The cursor follows one period of the actual increments.
+# Wave: the running total as a line. Its slope at tap k is the k-th increment of the 8-cycle, so the line swells and
+# eases like a sine. The camera rides the newest point, so the history slides away down-left.
 static func wave(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> void:
-	var count := Growth.WAVE.size()
-	var span := minf(a.size.x * 0.84, 360.0)
-	var unit := minf(a.size.y * 0.12, 20.0)
-	var x0 := a.get_center().x - span * 0.5
-	var baseline := a.get_center().y + unit * 3.0
-	var tops := PackedVector2Array()
-	for i in range(count):
-		tops.append(Vector2(x0 + i * span / (count - 1), baseline - Growth.WAVE[i] * unit))
-	var curve := PackedVector2Array([tops[0]])
-	for i in range(1, count):
-		for sample in range(1, 9):
-			var t := sample / 8.0
-			curve.append(Vector2(lerpf(tops[i - 1].x, tops[i].x, t), lerpf(tops[i - 1].y, tops[i].y, smoothstep(0.0, 1.0, t))))
-	c.draw_polyline(curve, DIM, 1.5, true)
-	for point in tops:
-		c.draw_circle(point, 2.1, DIM, true, -1.0, true)
+	const DX := 12.0
+	const DY := 2.2
+	var tapping := before < now and now > 0
+	var mid := a.get_center().x
+	var origin_y := a.position.y + a.size.y * 0.5
+	var gain := 0.0 if now == 0 else float(Growth.WAVE[(now - 1) % Growth.WAVE.size()])
+	var sink := gain * (1.0 - e) if tapping else 0.0 # how far the previous point still is from the camera
+	var steps := mini(now, ceili(maxf(mid - a.position.x, a.end.x - mid) / DX) + 2)
+	var total := 0.0
+	var later := Vector2(mid, origin_y)
+	for back in range(0, steps + 1):
+		var k := now - back
+		var at := Vector2(mid + (float(k - now) + (1.0 - e if tapping else 0.0)) * DX, origin_y - (sink - total) * DY)
+		if back == 0 and tapping:
+			at = Vector2(mid, origin_y) # the tip stays under the camera
+		if back > 0:
+			var ink := INK if back == 1 else DIM
+			ink.a *= _edge_fade(at.x, a.position.x, a.end.x, 90.0)
+			if back == 1 and tapping:
+				ink.a *= e
+			c.draw_line(at, later, ink, 2.0, true)
+			c.draw_circle(later, 2.4, ink, true, -1.0, true)
+		later = at
+		if k >= 1:
+			total += float(Growth.WAVE[(k - 1) % Growth.WAVE.size()])
+	c.draw_circle(later if now == 0 else Vector2(mid, origin_y), 4.0, WHITE, true, -1.0, true)
+
+# Log add: a conveyor of binary numbers. Row i is the bits of i, so its length is exactly what that tap adds; the rows
+# widen by one each time i reaches a power of two. The newest row is always at the bottom.
+static func log_add(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> void:
+	var tapping := before < now
+	var bottom := a.end.y - GRID_PITCH
+	var rows := ceili(a.size.y / GRID_PITCH) + 1
+	for i in range(maxi(1, now - rows), now + 1):
+		var y := bottom - float(now - i) * GRID_PITCH + ((1.0 - e) * GRID_PITCH if tapping and i < now else 0.0)
+		var bits := Growth._bit_length(i)
+		var fade := _edge_fade(y + GRID_CELL * 0.5, a.position.y, a.end.y + GRID_PITCH, 2.5 * GRID_PITCH)
+		var left := a.get_center().x - bits * GRID_PITCH * 0.5 + (GRID_PITCH - GRID_CELL) * 0.5
+		for b in range(bits):
+			var x := left + b * GRID_PITCH
+			var ink := INK if i == now else DIM
+			if i == now and tapping:
+				ink = INK.lerp(WHITE, 1.0 - e)
+				ink.a = e
+			ink.a *= fade
+			if (i >> (bits - 1 - b)) & 1 == 1:
+				_box(c, x, y, GRID_CELL, GRID_CELL, ink)
+			else:
+				_box(c, x + GRID_CELL * 0.5 - 1.0, y + GRID_CELL * 0.5 - 1.0, 2.0, 2.0, ink)
+
+# Triangular: row r of the pyramid has r blocks, filled from the centre outwards, so it stays symmetric on the
+# centre line. Completing a row (the tap that lands on a triangular number) adds the step count again: the whole
+# pyramid blooms outwards and a bright wave runs up through it. Rows are fixed size and climb out of view freely.
+static func triangular(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> void:
 	if now == 0:
 		return
-	var applied := (now - 1) % count
-	var point := tops[applied]
-	var cursor := point
-	var cursor_ink := INK
-	if before < now and before > 0:
-		var previous := (before - 1) % count
-		if applied > previous:
-			cursor = Vector2(lerpf(tops[previous].x, point.x, e), lerpf(tops[previous].y, point.y, smoothstep(0.0, 1.0, e)))
-		else:
-			# An eight-term period wraps to the first onscreen sample.
-			var on_old_side := e < 0.5
-			cursor = tops[previous] if on_old_side else point
-			cursor_ink.a = absf(2.0 * e - 1.0)
-	elif before == 0 and before < now:
-		cursor_ink.a = e
-	c.draw_circle(cursor, minf(4.0, a.size.y * 0.16), cursor_ink, true, -1.0, true)
-
-# The number being added is the binary length of the step. Bits show it as a counter; the bars show how slowly it climbs.
-static func log_add(c: CanvasItem, now: int, a: Rect2) -> void:
-	var bits := maxi(1, Growth._bit_length(now))
-	var cs := minf(a.size.x / (bits + 2.0), 26.0)
-	var flipped := now ^ (now - 1) if now > 0 else 0
-	var x0 := a.get_center().x - bits * cs / 2.0
-	var y := a.end.y - cs
-	for b in range(bits):
-		var bit := bits - 1 - b
-		var on := (now >> bit) & 1 == 1
-		var flip := (flipped >> bit) & 1 == 1
-		var side := maxf(1.0, cs - 1.0)
-		var x := x0 + b * cs
-		if on:
-			_box(c, x, y, side, side, INK if flip else DIM)
-		else:
-			c.draw_rect(Rect2(roundf(x), roundf(y), side, side), INK if flip else OUTLINE, false, 1.0)
-	var room := y - 6.0 - a.position.y
-	if room < 8.0 or now < 1:
-		return
-	var unit := minf(room / bits, 10.0)
-	var bw := 5.0
-	var count := mini(now, int(a.size.x / bw) - 2)
-	for i in range(count):
-		var step := now - count + 1 + i
-		var len := Growth._bit_length(step)
-		var h := len * unit
-		var jump := step == now or len != Growth._bit_length(step - 1)
-		_box(c, a.get_center().x - count * bw / 2.0 + i * bw, y - 5.0 - h, bw - 1.0, h, INK if jump else DIM)
-
-# Keep the seed anchored until the tracked row enters the upper quarter.
-# Subtract row indices before converting to screen coordinates.
-static func _grid_front(a: Rect2, row: int, previous_row: int, motion: float) -> float:
-	# Leave room above the leading row once the camera starts following.
-	var capacity := maxi(0, floori(0.75 * a.size.y / GRID_PITCH) - 1)
-	var scroll := maxi(0, row - capacity)
-	var previous_scroll := maxi(0, previous_row - capacity)
-	var visible_index := float(row - scroll) + float(scroll - previous_scroll) * (1.0 - motion)
-	return a.end.y - (visible_index + 1.0) * GRID_PITCH
+	var completed := _tri_root(now)
+	var remaining := now - _tri(completed)
+	var latest := completed if remaining == 0 else completed + 1
+	var placed := latest if remaining == 0 else remaining
+	var active := before < now
+	var burst := active and remaining == 0
+	var new_row := active and placed == 1 and latest > 1
+	var base := a.end.y - GRID_PITCH
+	var center := a.get_center().x
+	var reach := mini(latest - 1, ceili((base - a.position.y) / GRID_PITCH) + 1)
+	var surge := sin(PI * e) if burst else 0.0
+	var spread := 1.0 + 1.3 * smoothstep(0.0, 1.0, e) if burst else 1.0
+	var sweep := e * 1.4
+	# Two passes: the settled pyramid, then (on a burst) its echo flying outwards.
+	for echo in ([false, true] if burst else [false]):
+		for offset in range(reach, -1, -1):
+			var row := latest - offset
+			var length := row if offset > 0 else placed
+			var y := base - offset * GRID_PITCH + ((1.0 - e) * GRID_PITCH if new_row and offset > 0 else 0.0)
+			var rise := clampf(float(offset) * GRID_PITCH / maxf(a.size.y, 1.0), 0.0, 1.0)
+			var glow := surge * (0.35 + 0.65 * (1.0 - smoothstep(0.0, 0.3, absf(rise - sweep + 0.2))))
+			var left := center - float(row - 1) * GRID_PITCH * 0.5
+			var first := maxi(0, floori((a.position.x - left) / GRID_PITCH / spread) - 1)
+			var last := mini(row - 1, ceili((a.end.x - left) / GRID_PITCH) + 1)
+			var fade := _edge_fade(y + GRID_CELL * 0.5, a.position.y, a.end.y + GRID_PITCH, 2.0 * GRID_PITCH)
+			for col in range(first, last + 1):
+				var delta := col - ((row - 1) >> 1)
+				var ordinal := 2 * absi(delta) - int(delta > 0)
+				if ordinal >= length:
+					continue
+				var x := left + col * GRID_PITCH
+				var py := y
+				var ink := INK if offset == 0 else DIM
+				if echo:
+					x = center + (x - center) * spread
+					py = base + (y - base) * spread
+					ink = Color(WHITE, 0.8 * (1.0 - smoothstep(0.3, 1.0, e)))
+				else:
+					ink = ink.lerp(WHITE, glow)
+					if offset == 0 and ordinal == placed - 1 and active:
+						ink = INK.lerp(WHITE, 1.0 - e)
+						ink.a = smoothstep(0.0, 0.5, e)
+				ink.a *= fade
+				_grid_square(c, a, x, py, ink)
 
 static func _grid_square(c: CanvasItem, a: Rect2, x: float, y: float, ink: Color) -> void:
 	var block := Rect2(roundf(x - GRID_CELL * 0.5), roundf(y), GRID_CELL, GRID_CELL).intersection(a)
 	if block.has_area():
 		c.draw_rect(block, ink)
 
-# Fill each new row from its middle outwards. Earlier rows share the seed's
-# horizontal axis even when the newest cell is beyond the screen.
-static func triangular(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> void:
-	if now == 0:
-		return
-	var completed := _tri_root(now)
-	var remaining := now - _tri(completed)
-	var latest_row := completed if remaining == 0 else completed + 1
-	var placed := latest_row if remaining == 0 else remaining
-	var active := before < now
-	var previous_row := latest_row - 1 if placed == 1 and latest_row > 1 else latest_row
-	var camera_e := smoothstep(0.35, 1.0, e) if active else 1.0
-	var front := _grid_front(a, latest_row - 1, previous_row - 1, camera_e)
-	var center := a.get_center().x
-	var reach := mini(latest_row - 1, floori((a.end.y - front) / GRID_PITCH))
-	var burst := active and remaining == 0
-	var release := smoothstep(0.22, 0.44, e) * (1.0 - smoothstep(0.72, 1.0, e)) if burst else 0.0
-	var wave := lerpf(-0.20, 1.20, smoothstep(0.20, 0.90, e))
-	var extent := maxi(1, mini(latest_row - 1, floori(a.size.y / GRID_PITCH) - 1))
-	for offset in range(reach, -1, -1):
-		var row := latest_row - offset
-		var length := row if offset > 0 else placed
-		var y := front + offset * GRID_PITCH
-		# The bonus counts the whole completed triangle. Sweep its existing
-		# rows from the finishing row toward the original point.
-		var pulse := 1.0 - smoothstep(0.0, 0.32, absf(float(offset) / extent - wave))
-		var impulse := release * maxf(0.30, pulse)
-		var left := center - float(row - 1) * GRID_PITCH * 0.5
-		var first := maxi(0, floori((a.position.x - left) / GRID_PITCH))
-		var last := mini(row - 1, ceili((a.end.x - left) / GRID_PITCH))
-		for col in range(first, last + 1):
-			var delta := col - ((row - 1) >> 1)
-			var ordinal := 2 * absi(delta) - int(delta > 0)
-			if ordinal >= length:
-				continue
-			var x := left + col * GRID_PITCH
-			var ink := DIM.lerp(WHITE, impulse)
-			if offset == 0 and ordinal == placed - 1 and active:
-				ink.a = smoothstep(0.0, 0.5, e)
-			_grid_square(c, a, x, y, ink)
-	if release > 0.05:
-		var y := front + GRID_CELL * 0.5
-		var half_row := float(latest_row - 1) * GRID_PITCH * 0.5
-		var middle_cell := center - (GRID_PITCH * 0.5 if latest_row % 2 == 0 else 0.0)
-		_triangle_spark(c, a, Vector2(middle_cell, y), Vector2.UP, e, release)
-		for side: int in [-1, 1]:
-			_triangle_spark(c, a, Vector2(center + side * half_row, y), Vector2(side * 0.88, -0.47), e, release)
-			if latest_row > 1:
-				var lower_edge := center + side * (half_row - GRID_PITCH * 0.5)
-				_triangle_spark(c, a, Vector2(lower_edge, y + GRID_PITCH), Vector2(side * 0.88, 0.47), e, release)
-
-static func _triangle_spark(c: CanvasItem, a: Rect2, source: Vector2, direction: Vector2, e: float, release: float) -> void:
-	var travel := smoothstep(0.18, 0.95, e)
-	var tip := source + direction * (GRID_CELL * 0.72 + 15.0 * travel)
-	var tail := tip + direction * (GRID_CELL + 2.0 * travel)
-	var inset := a.grow(-1.0)
-	if a.has_point(source) and inset.has_point(tip) and inset.has_point(tail):
-		c.draw_line(tip, tail, Color(WHITE, release * 0.87), 1.8, true)
-
-# Row r = h + s, where h is its highest set bit. Its lit indices are the
-# bit-subsets of r. The two nearest the symmetry axis are s and h, at
-# columns ±(h-s). If both miss the central band, h-1 is the last row that
-# reached it. This skips an arbitrarily deep empty region without scanning.
-static func _rule90_focus(row: int, half_band: int) -> int:
-	if row == 0:
-		return 0
-	var h := 1 << (Growth._bit_length(row) - 1)
-	return row if h - (row - h) <= half_band else h - 1
-
+# Rule 90: Pascal's triangle mod 2, Sierpinski rows centred on the axis. Cell j of row r is lit when C(r, j) is odd,
+# i.e. j is a bit-subset of r (the neighbour-XOR step). The newest row sits at the bottom and the rest climbs.
 static func rule90(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> void:
-	var half_view := ceili(a.size.x * 0.5 / GRID_PITCH)
-	var half_band := maxi(1, half_view >> 1)
-	var focus := _rule90_focus(now, half_band)
-	var prior := _rule90_focus(before, half_band)
-	# Across a sparse gap, jump directly to real geometry instead of
-	# interpolating the camera through thousands of empty generations.
-	if focus - prior > 1:
-		prior = focus
 	var active := before < now
-	var front := _grid_front(a, focus, prior, smoothstep(0.35, 1.0, e) if active else 1.0)
-	var above := mini(now - focus, maxi(0, ceili((front + GRID_CELL - a.position.y) / GRID_PITCH)))
-	var below := mini(focus, maxi(0, floori((a.end.y - front) / GRID_PITCH)))
+	var half := GRID_PITCH * 0.5
+	var base := a.end.y - GRID_PITCH
+	var reach := mini(now, ceili((base - a.position.y) / GRID_PITCH) + 1)
 	var mid := a.get_center().x
-	for offset in range(-above, below + 1):
-		var row := focus - offset
-		var y := front + offset * GRID_PITCH
-		var ink := INK
-		if row == now and active:
-			ink.a = smoothstep(0.0, 0.65, e)
-		# Compute j = (row + column)/2 without overflowing at INT64_MAX.
+	var half_view := ceili(a.size.x * 0.5 / half) + 1
+	for offset in range(reach, -1, -1):
+		var row := now - offset
+		var y := base - offset * GRID_PITCH + ((1.0 - e) * GRID_PITCH if active and offset > 0 else 0.0)
+		var fade := _edge_fade(y + GRID_CELL * 0.5, a.position.y, a.end.y + GRID_PITCH, 2.5 * GRID_PITCH)
+		var ink := INK if offset == 0 else DIM.lerp(OUTLINE, minf(offset / 40.0, 0.7))
+		if offset == 0 and active:
+			ink = INK.lerp(WHITE, 1.0 - e)
+			ink.a = e
+		ink.a *= fade
 		var first := -half_view + ((row ^ half_view) & 1)
 		for column in range(first, half_view + 1, 2):
 			var j := (row >> 1) + ((column + (row & 1)) >> 1)
 			if j >= 0 and j <= row and (row & j) == j:
-				_grid_square(c, a, mid + column * GRID_PITCH, y, ink)
+				_grid_square(c, a, mid + column * half, y, ink)
 
-# The step grid: primes are the full bright cells (each adds its own number), other steps are small notes.
-static func primes(c: CanvasItem, now: int, a: Rect2) -> void:
-	var p := clampf(floorf(a.size.x / 16.0), 8.0, 20.0)
-	var cols := clampi(int(a.size.x / p), 6, 16)
-	var rows := clampi(int(a.size.y / p), 2, 8)
-	var per := cols * rows
-	var page := (maxi(now, 1) - 1) / per
-	var first := page * per + 1
-	var shown := mini(per, now - first + 1)
-	var x0 := a.get_center().x - cols * p / 2.0
-	var y0 := a.position.y + (a.size.y - rows * p) / 2.0
-	for q in range(per):
-		var at := Vector2(x0 + q % cols * p, y0 + q / cols * p)
-		if q >= shown:
-			c.draw_rect(Rect2(roundf(at.x + p / 2.0 - 1), roundf(at.y + p / 2.0 - 1), 1, 1), FILL)
-			continue
-		var i := first + q
-		var prime := _prime(i)
-		var current := i == now
-		var side := p - 1.0 if prime else maxf(2.0, floorf(p / 3.0))
-		_box(c, at.x + (p - 1.0 - side) / 2.0, at.y + (p - 1.0 - side) / 2.0, side, side, (WHITE if current and prime else INK) if prime else (INK if current else DIM))
-
+# Primes: the natural numbers in rows of twelve, newest row at the bottom. Primes are bright blocks and fall only
+# in four columns (1, 5, 7, 11); composites are small dim dots. A new prime also rings out, since it adds itself.
+static func primes(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> void:
+	const WIDTH := 12
+	var active := before < now
+	var latest := now / WIDTH
+	var new_row := active and now % WIDTH == 0
+	var base := a.end.y - GRID_PITCH
+	var mid := a.get_center().x
+	var rows := ceili(a.size.y / GRID_PITCH) + 1
+	for row in range(maxi(0, latest - rows), latest + 1):
+		var y := base - float(latest - row) * GRID_PITCH + ((1.0 - e) * GRID_PITCH if new_row and row < latest else 0.0)
+		var fade := _edge_fade(y + GRID_CELL * 0.5, a.position.y, a.end.y + GRID_PITCH, 2.5 * GRID_PITCH)
+		for col in range(WIDTH):
+			var i := row * WIDTH + col
+			if i < 1 or i > now:
+				continue
+			var x := mid + (col - (WIDTH - 1) * 0.5) * GRID_PITCH
+			var newest := i == now and active
+			var ink := INK if row == latest else DIM
+			ink.a *= fade
+			if _prime(i):
+				if newest:
+					ink = INK.lerp(WHITE, 1.0 - e)
+					ink.a = smoothstep(0.0, 0.4, e)
+					var ring := GRID_CELL * (0.6 + 2.2 * e)
+					c.draw_arc(Vector2(x, y + GRID_CELL * 0.5), ring, 0.0, TAU, 32, Color(WHITE, 0.7 * (1.0 - e)), 1.5, true)
+				_grid_square(c, a, x, y, ink)
+			else:
+				if newest:
+					ink.a = e
+				_box(c, x - 1.0, y + GRID_CELL * 0.5 - 1.0, 2.0, 2.0, ink)
 
 static func _prime(n: int) -> bool:
 	if n < 2:
