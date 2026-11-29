@@ -5,6 +5,7 @@ const Run = preload("res://run.gd")
 const Growth = preload("res://growth.gd")
 const Tower = preload("res://tower.gd")
 const I18n = preload("res://i18n.gd")
+const THEME_MUSIC: AudioStreamOggVorbis = preload("res://music/ascend_theme.ogg")
 const WHITE := Color("#f0eee6")
 const GOLD := Color("#e4cfa0")
 const MUTED := Color("#a4a096")
@@ -56,7 +57,10 @@ var surge_tween: Tween
 @onready var menu_resume: Button = $Menu/Panel/Body/Resume
 @onready var menu_jump: Button = $Menu/Panel/Body/Jump
 @onready var menu_language: Button = $Menu/Panel/Body/Language
+@onready var menu_music: Button = $Menu/Panel/Body/Music
 @onready var menu_quit: Button = $Menu/Panel/Body/Quit
+var music := AudioStreamPlayer.new()
+var music_on := false
 @onready var cheats: ColorRect = $Cheats
 @onready var cheat_back: Button = $Cheats/Body/Header/Back
 @onready var cheat_scroll: ScrollContainer = $Cheats/Body/Scroll
@@ -69,6 +73,18 @@ func _ready() -> void:
 	_setup_cheats()
 	_setup_menu()
 	_set_language(I18n.saved(), false)
+	music.stream = THEME_MUSIC
+	music.volume_db = -8.0
+	add_child(music)
+	# The AudioServer frees a stopped playback only after a later mix, so a quit right after
+	# play leaks it. Start a moment in, only in the running game (not scenes tests embed),
+	# and stop before quitting.
+	music_on = I18n.music_on() and get_tree().current_scene == self
+	_label_music()
+	get_tree().create_timer(1.0).timeout.connect(func() -> void:
+		if music_on and not music.playing:
+			music.play())
+	get_tree().auto_accept_quit = false
 	grow.pressed.connect(_grow_from_button)
 	grow.focus_entered.connect(_show_focus)
 	grow.focus_exited.connect(_show_focus)
@@ -209,7 +225,30 @@ func _setup_menu() -> void:
 	menu_language.pressed.connect(func() -> void:
 		_set_language("en" if _chinese() else "zh_TW")
 		menu_language.grab_focus())
-	menu_quit.pressed.connect(get_tree().quit)
+	menu_music.pressed.connect(func() -> void: _set_music(not music_on))
+	menu_quit.pressed.connect(_quit)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_quit()
+
+func _quit() -> void:
+	music.stop()
+	await get_tree().create_timer(0.2).timeout
+	get_tree().quit()
+
+func _set_music(on: bool, remember := true) -> void:
+	music_on = on
+	if not on:
+		music.stop()
+	elif not music.playing:
+		music.play()
+	if remember:
+		I18n.save_music(on)
+	_label_music()
+
+func _label_music() -> void:
+	menu_music.text = tr("音樂：開") if music_on else tr("音樂：關")
 
 func _chinese() -> bool:
 	return TranslationServer.get_locale().begins_with("zh")
@@ -223,6 +262,7 @@ func _set_language(locale: String, remember := true) -> void:
 	journey.accessibility_name = tr("整局完成度")
 	# Name each language in itself so either reader can find the switch.
 	menu_language.text = "English" if _chinese() else "中文"
+	_label_music()
 	if details.visible:
 		details.hide()
 	if menu.visible:
