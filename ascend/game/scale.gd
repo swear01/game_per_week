@@ -297,16 +297,13 @@ static func _text(m: Dictionary, decimals: int, down: bool, width: int) -> Strin
 			var arrows := "↑".repeat(m.r) if m.r <= 6 else "↑{%d}" % m.r
 			return "10%s%s" % [arrows, _wrap(_text(m.k, decimals, true, width))]
 		NEST:
-			# G(d+1) ≥ 10↑{G(d)−1}10 and G(1) ≥ B+1, so d−1 layers over B; fewer layers only understate.
-			var shown := _plain(NEST_BASE, decimals, true)
+			# G(d+1) ≥ 10↑{G(d)−1}10 and G(1) ≥ B+1: d−1 layers of 10↑{·}10 over 10↑↑↑B. One layer
+			# count plus a small mantissa, so the text stays short and never ties between depths.
+			var base := "10↑↑↑" + _wrap(_plain(NEST_BASE, decimals, true))
 			if m.d == 1:
-				return "10↑↑↑" + _wrap(shown)
-			var inner := shown
-			for i in m.d - 1:
-				if i > 0 and inner.length() + 7 > width:
-					break
-				inner = "10↑{%s}10" % inner
-			return inner
+				return base
+			var layer := "10↑{·}10" if decimals > 0 else "↑{·}"
+			return "(%s)^%d %s" % [layer, m.d - 1, base]
 	return ""
 
 

@@ -17,13 +17,19 @@ func _initialize() -> void:
 		passed = passed and run.balance_text() == balance
 		var target := run.target()
 		if Growth.key(stage) == "busy_beaver":
-			passed = passed and run.cost_text().begins_with("10↑")
+			passed = passed and _arrowy(run.cost_text())
 			passed = passed and run.balance_detail().contains("躍遷價 = 47,176,870 + 108×(")
 			passed = passed and run.balance_detail().contains("(SSCG(TREE(3) + 7) − SSCG(TREE(3))) + 7×(")
 
 		for i in target:
-			if run.ready():
+			# Ready early only when the balance shown covers the price shown.
+			if run.ready() and not run.covers_price():
 				passed = false
+			if run.balance_text() == run.cost_text() and not run.ready() and stage + 1 < Growth.count():
+				passed = false
+			for shown in [run.balance_text(), run.cost_text(), run.compact_balance(), run.compact_cost()]:
+				if shown.length() > 52 or shown.contains("↑{10↑{"):
+					passed = false
 			run.grow()
 		total += target
 		passed = passed and run.ready() and not run.display_rule().is_empty()
@@ -260,17 +266,17 @@ func check_last_increments() -> bool:
 				passed = passed and run.last_increment_text() == "55"
 			"conway":
 				run.step = 1
-				passed = passed and run.last_increment_text().begins_with("10↑")
+				passed = passed and _arrowy(run.last_increment_text())
 				passed = passed and run.balance_detail().contains("G(78)")
 			"busy_beaver":
 				run.step = 108
-				passed = passed and run.last_increment_text().begins_with("10↑")
+				passed = passed and _arrowy(run.last_increment_text())
 				passed = passed and run._numeric_increment(stage, 108, "") == 47176763.0
 			"rayo":
 				run.step = 1000000
-				passed = passed and run.last_increment_text().begins_with("10↑")
-				passed = passed and run.last_increment_text().begins_with("10↑")
-				passed = passed and run.balance_text().begins_with("10↑")
+				passed = passed and _arrowy(run.last_increment_text())
+				passed = passed and _arrowy(run.last_increment_text())
+				passed = passed and _arrowy(run.balance_text())
 			"square", "growing_power", "tower":
 				# Adjacent tower layers: the increment is about the new term, never ≥0.
 				run.step = {"square": 22, "growing_power": 9, "tower": 5}[Growth.key(stage)]
@@ -288,6 +294,10 @@ func check_public_amounts(run: Run, scenario: String) -> bool:
 			push_error("%s: calculation leaked into HUD (%s)" % [scenario, amount])
 			valid = false
 	return valid
+
+
+func _arrowy(text: String) -> bool:
+	return text.begins_with("10↑") or text.begins_with("(10↑{·}10)^") or text.begins_with("(↑{·})^")
 
 
 func check_large_carry() -> bool:
@@ -313,7 +323,7 @@ func check_large_carry() -> bool:
 	run.advance()
 	var carried := run.balance_text()
 	run.grow()
-	passed = passed and carried.begins_with("10↑") and run.balance_text() == carried
+	passed = passed and _arrowy(carried) and run.balance_text() == carried
 	passed = passed and run.balance_detail().contains("TREE(1003) − TREE(3)")
 	return passed
 
@@ -383,7 +393,7 @@ func check_decimal_scale() -> bool:
 				for token: String in banned:
 					if text.contains(token) or text.is_empty():
 						passed = _expect(false, "%s at %d leaks '%s' in %s" % [Growth.key(stage), point, token, text])
-			if point > 0 and run.compact_balance().length() > 25 and not run.compact_balance().begins_with("10↑"):
+			if point > 0 and run.compact_balance().length() > 25 and not _arrowy(run.compact_balance()):
 				passed = _expect(false, "%s at %d compact too long: %s" % [Growth.key(stage), point, run.compact_balance()])
 	return passed
 

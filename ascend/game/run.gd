@@ -28,8 +28,18 @@ var _settled_detail: Array[Array] = [] # [stage, price, kept], formatted in the 
 func target() -> int:
 	return Growth.safe_target(stage, _discount)
 
+# Ready once the step count reaches the gate, or the balance shown is at least the price shown
+# (the carried balance can cover a price before its step; shared by the button, glow and advance).
 func ready() -> bool:
-	return not won and step >= target()
+	if won:
+		return false
+	return step >= target() or (stage > 0 and stage + 1 < Growth.count() and covers_price())
+
+func covers_price() -> bool:
+	var parameter := _current_parameter()
+	var balance := _total(_gain(stage, step, parameter), step, true)
+	var price := _total(_gain(stage, target(), parameter), target(), false)
+	return Scale.cmp(balance, price) >= 0 or balance_text() == cost_text()
 
 func skip_price() -> String:
 	if Growth.key(stage) == "fib" and stage + 2 < Growth.count() and Growth.key(stage + 1) == "double" and Growth.budget(stage + 1) == 70:
@@ -496,6 +506,7 @@ func advance() -> void:
 	var skipped := can_skip()
 	var next_stage := stage + (2 if skipped else 1)
 	var next_discount := credit()
+	step = maxi(step, target()) # a leap paid by the balance settles at the gate
 	_settle_leap(stage, step, target(), _current_parameter())
 	var record := display_value(step)
 	if _inherited_graph():
