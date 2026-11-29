@@ -5,19 +5,39 @@ extends RefCounted
 const Growth = preload("res://growth.gd")
 const Scale = preload("res://scale.gd")
 const LOG10_PHI := 0.20898764024997873
-# From Graham on each stage is its own growth function, placed at a rung of the fast-growing
-# hierarchy (G ≈ f_ω+1, FastG ≈ f_ε₀, TREE and SSCG far above, then the uncomputable beavers and
-# Rayo). Rungs rank them; the stage's own notation and a small argument name the value.
-const LATE_RUNGS := ["graham", "conway", "bowers", "fast_goodstein", "tree", "sscg", "busy_beaver",
-		"beeping_beaver", "oracle_beaver", "rayo"]
+# One notation past scientific notation: f[α](n), the fast-growing hierarchy f_α at the step n.
+# Each stage from "square" on gets its own level α (a growth-class label, not a computed value;
+# the argument is the step). Levels rise with the stage, so the stage's gate price rises too.
+# Sources: Wainer/Löb-Wainer fast-growing hierarchy (Wikipedia "Fast-growing hierarchy");
+# Googology Wiki on f_ω+1 ≈ Graham, f_ε₀ ≈ Goodstein, TREE far above f_Γ₀ (its exact level is
+# disputed); busy beaver outgrows every computable f_α, so BB, its oracle versions and Rayo
+# take the symbols ω₁, ω₂, ω₃ and Ω.
+const LATE_RUNGS := ["square", "growing_power", "tower", "tower_double", "tower_in_tower", "triple",
+		"quadruple", "quintuple", "sextuple", "variable_arrows", "graham", "conway", "bowers",
+		"fast_goodstein", "tree", "sscg", "busy_beaver", "beeping_beaver", "oracle_beaver", "rayo"]
+const LEVELS := ["2", "3", "4", "5", "6", "7", "8", "9", "10", "ω", "ω+1", "ω²", "ω^ω", "ε₀", "Γ₀",
+		"SVO", "ω₁", "ω₂", "ω₃", "Ω"]
+
+
+static func label(rung: int, n: int) -> String:
+	return "f[%s](%d)" % [LEVELS[rung], n]
 
 
 static func is_late(stage: int) -> bool:
 	return Growth.key(stage) in LATE_RUNGS
 
 
+# Scientific notation while it lasts (10^t with t below 10^6); then f[α](n).
 static func of(stage: int, n: int) -> Dictionary:
 	n = mini(n, Growth.INT_MAX - 3) # n + 2 must not wrap; a slightly smaller n only understates
+	var rung := LATE_RUNGS.find(Growth.key(stage))
+	var m := _native(stage, n)
+	if rung < 0 or (not m.is_empty() and (m.kind == Scale.NUM or (m.kind == Scale.TOWER and m.h.kind == Scale.NUM and m.h.x == 1.0))):
+		return m
+	return Scale.late(rung, n, label(rung, n), 1.0, label(rung, maxi(n - 1, 0)))
+
+
+static func _native(stage: int, n: int) -> Dictionary:
 	var exact := _exact(Growth.value(stage, n))
 	if exact >= 0.0:
 		return Scale.num(exact)
@@ -52,9 +72,6 @@ static func of(stage: int, n: int) -> Dictionary:
 			if n == 2:
 				return Scale.with_bound(Scale.tower2(Scale.num(7625597484987.0)))
 			return Scale.arrow(n, Scale.num(10.0))
-		"graham", "conway", "bowers", "fast_goodstein", "tree", "sscg", "busy_beaver", "beeping_beaver", \
-		"oracle_beaver", "rayo":
-			return Scale.late(LATE_RUNGS.find(Growth.key(stage)), n, Growth.value(stage, n), 1.0, Growth.value(stage, maxi(n - 1, 0)))
 	return {}
 
 

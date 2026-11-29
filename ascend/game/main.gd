@@ -503,7 +503,7 @@ func _toggle_details() -> void:
 	if run.stage == 0:
 		rule += "\n" + Growth.value(0, run.step)
 	var growth_info := "%s%s%s\n\n%s" % [rule, stage_record, comparison_line, run.balance_detail()]
-	detail_content = leap_info + "\n\n" + growth_info + "\n\n" + tr("畫面數字以 10 為底取近似值；10↑^(r) k 表示 r 個箭頭。")
+	detail_content = leap_info + "\n\n" + growth_info + "\n\n" + tr("畫面數字以 10 為底取近似值；f[α](n) 是快速成長階層第 α 層在第 n 步，α 愈大長得愈快。")
 	_layout_details(0)
 	details.show()
 
