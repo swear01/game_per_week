@@ -62,8 +62,12 @@ func _tap_ms() -> float:
 		return LateSequences.tap_ms(Growth.key(series))
 	match Growth.key(series):
 		"sandpile": return 360.0
-		"partitions", "fib": return 300.0
-		"lattice_circle", "graphs": return 230.0
+		"partitions": return 300.0
+		"fib": return 380.0
+		"double", "graphs": return 300.0
+		"pi_digits": return 220.0
+		"factorial": return 340.0
+		"lattice_circle": return 230.0
 		"triangular":
 			if Early._tri(Early._tri_root(step)) == step:
 				return 200.0
