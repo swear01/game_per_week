@@ -189,11 +189,12 @@ static func _edge_fade(position: float, low: float, high: float, width: float) -
 	return clampf(minf(position - low, high - position) / width, 0.0, 1.0)
 
 # Golomb: the stair of terms. Column i is G(i) blocks tall, so each height v is a flat run of G(v) columns: the stair
-# describes its own step lengths. Fixed block size; the camera keeps the newest column on the centre line.
+# describes its own step lengths. Block size follows the stair height; the camera keeps the newest column on the centre line.
 static func golomb(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> void:
-	const COLUMN := 9.0
-	const BLOCK := 5.0
 	var head := mini(now, INT_MAX - 4) + 1
+	# Blocks grow to fill the area while the stair is short, and settle at the old 5 px once it is tall.
+	var BLOCK := clampf(a.size.y * 0.8 / float(Growth.golomb(head)), 5.0, 18.0)
+	var COLUMN := BLOCK * 1.8
 	var tapping := before < now
 	var focus := float(head) - (1.0 - e if tapping else 0.0)
 	var mid := a.get_center().x
@@ -221,8 +222,8 @@ static func golomb(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> 
 		if not seams.is_empty():
 			c.draw_multiline(seams, Color(SHADE, color.a), 1.0)
 
-# Wave: the running total as a line. Its slope at tap k is the k-th increment of the 8-cycle, so the line swells and
-# eases like a sine. The camera rides the newest point, so the history slides away down-left.
+# Wave: the running total as a line, with each added step as a bar underneath. The 8-cycle of increments rises and
+# falls like a sine, so the bar tops trace a wave while the line swells and eases. The camera rides the newest point, so the history slides away down-left.
 static func wave(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> void:
 	const DX := 12.0
 	const DY := 2.2
@@ -246,6 +247,10 @@ static func wave(c: CanvasItem, now: int, before: int, e: float, a: Rect2) -> vo
 				ink.a *= e
 			c.draw_line(at, later, ink, 2.0, true)
 			c.draw_circle(later, 2.4, ink, true, -1.0, true)
+			# The step just added, as a bar under its segment: the bar tops trace the sine the total is built from.
+			var bar := float(Growth.WAVE[k % Growth.WAVE.size()]) * 9.0
+			ink.a *= 0.6
+			c.draw_rect(Rect2((at.x + later.x) * 0.5 - DX * 0.5 + 1.0, a.end.y - 4.0 - bar, DX - 2.0, bar), ink)
 		later = at
 		if k >= 1:
 			total += float(Growth.WAVE[(k - 1) % Growth.WAVE.size()])

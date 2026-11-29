@@ -192,8 +192,9 @@ static func _pile(p, cx: float, base: float, h: float, m: int, r: float, t: int,
 	_pile(p, cx, base - bottom, bottom * DOUBLE, m - 1, r * DOUBLE, m if t < 0 else t, n, e, alpha)
 
 
-# Inner tower (right) gains a storey. Its value is the outer tower's height (left), which jumps
-# to 2, 4, 16, then beyond the view; each newly reached storey rises into place.
+# Inner tower (left) gains a storey; its value is the outer tower's height (right), which jumps to 2, 4, 16, then
+# beyond the view. An arrow from the inner top to the outer top says "this value is that height"; each newly
+# reached outer storey rises into place.
 static func _tower_in_tower(p, n: int, e: float) -> void:
 	var reach := [2, 4, 16, 24]
 	var before: int = reach[mini(maxi(n - 1, 0), 3)] if n > 0 else 0
@@ -201,6 +202,26 @@ static func _tower_in_tower(p, n: int, e: float) -> void:
 	for j in range(now):
 		var born := 0 if j < 2 else 1 if j < 4 else 2 if j < 16 else 3
 		var grown := 1.0 if j < before else _span(e, 0.6 * (j - before) / (now - before), 0.6 * (j - before) / (now - before) + 0.4)
-		_storey(p, 22.0, 23.0, 1.0, j, Color(_ink(n, born, e), grown))
-	_chain(p, 54.0, 23.0, 0.55, n, e)
+		_storey(p, 54.0, 23.0, 1.0, j, Color(_ink(n, born, e), grown))
+	_chain(p, 20.0, 23.0, 0.55, n, e)
+	var inner_top := _top(23.0, 0.55, minf(n + e, 24.0))
+	var outer_top := _top(23.0, 1.0, lerpf(before, now, e) - 1.0)
+	var from := Vector2(27.0, inner_top)
+	var to := Vector2(45.0, outer_top)
+	var dir := (to - from).normalized()
+	var ink := Color(EDGE, 1.0)
+	_line(p, from, to, ink)
+	_line(p, to, to - dir.rotated(0.5) * 2.2, ink)
+	_line(p, to, to - dir.rotated(-0.5) * 2.2, ink)
+
+
+# y of the top edge of storey u of a tower built by _storey.
+static func _top(bottom: float, scale: float, u: float) -> float:
+	var k := pow(SHRINK, u)
+	var lift := SLAB_H * (1.0 + SHRINK) * 0.5 * (1.0 - k) / (1.0 - SHRINK)
+	return bottom - (lift + SLAB_H * 0.78 * k) * scale
+
+
+static func _line(p, a: Vector2, b: Vector2, ink: Color) -> void:
+	p.canvas.draw_line(p.origin + a * p.unit, p.origin + b * p.unit, ink, maxf(1.0, 0.4 * p.unit), true)
 
