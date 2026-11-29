@@ -182,63 +182,45 @@ static func _fibonacci(p: Diagram, n: int, e: float) -> void:
 		s *= qk
 
 
-# Doubling: a grid of 2^n cells made by copying the whole and sliding the copy
-# beside the original, alternately sideways and downward. Cell colour is the tap
-# that created it.
+# Doubling: the whole is two copies of the previous whole, split alternately sideways
+# and downward. The view keeps the whole filling the area, so each tap the old whole
+# shrinks into one half and a gold copy slides in beside it. Only the newest levels of
+# the split tree are drawn as cells; cell colour is the tap that created it.
+const DOUBLE_DEPTH := 6
+
 static func _double(p: Diagram, n: int, e: float) -> void:
-	var m := mini(n, 56 + (n & 1))
 	var area := p.bounds
-	if m == 0:
+	if n == 0:
 		var seed_px := clampf(minf(area.size.x, area.size.y) / 6.0, 8.0, 36.0)
 		_fill(p, Rect2(area.get_center() - Vector2.ONE * seed_px * 0.5, Vector2.ONE * seed_px), GOLD)
 		return
-	var cols := pow(2.0, ceili((m - 1) / 2.0))
-	var rows := pow(2.0, floori((m - 1) / 2.0))
-	var sideways := m % 2 == 1
-	var extent := Vector2(cols * (1.0 + e), rows) if sideways else Vector2(cols, rows * (1.0 + e))
-	var b := clampf(minf(0.94 * area.size.x / extent.x, 0.94 * area.size.y / extent.y), 4.0, clampf(area.size.y * 0.3, 10.0, 36.0))
-	var top_left := area.get_center() - extent * b * 0.5
-	var shift := Vector2(cols, 0.0) * e if sideways else Vector2(0.0, rows) * e
-	for copy in range(2):
-		var offset := shift * copy
-		for j in range(m):
-			var band := _double_band(j)
-			var ink := _age_ink(float(m - 1 - j) + e)
-			if copy == 1:
-				ink = ink.lerp(GOLD, e)
-			_fill(p, Rect2(top_left + (band.position + offset) * b, band.size * b), ink)
-		if b >= 5.0:
-			_double_lines(p, top_left + offset * b, Vector2(cols, rows), b, clampf((b - 4.0) / 4.0, 0.0, 1.0) * 0.5)
+	var sideways := n % 2 == 1
+	var old := Vector2(2.0 if (n - 1) % 2 == 1 else 1.0, 1.0)
+	var extent := Vector2(old.x * (1.0 + e), old.y) if sideways else Vector2(old.x, old.y * (1.0 + e))
+	var f := minf(0.94 * area.size.x / extent.x, 0.94 * area.size.y / extent.y)
+	var top_left := area.get_center() - extent * f * 0.5
+	var size := old * f
+	var shift := (Vector2(old.x, 0.0) if sideways else Vector2(0.0, old.y)) * f * e
+	_double_node(p, Rect2(top_left, size), n - 1, 0, -1, -1, e, 1.0)
+	_double_node(p, Rect2(top_left + shift, size), n - 1, 0, 0, -1, 0.0, e)
 
 
-# Rest-state region, in cells, of the cells created by tap j (j = 0 is the seed).
-static func _double_band(j: int) -> Rect2:
-	if j == 0:
-		return Rect2(0, 0, 1, 1)
-	var cols := pow(2.0, ceili((j - 1) / 2.0))
-	var rows := pow(2.0, floori((j - 1) / 2.0))
-	if j % 2 == 1:
-		return Rect2(cols, 0, cols, rows)
-	return Rect2(0, rows, cols, rows)
-
-
-static func _double_lines(p: Diagram, at: Vector2, size: Vector2, b: float, alpha: float) -> void:
-	var r := p.bounds
-	var lines := PackedVector2Array()
-	var y0 := maxf(at.y, r.position.y)
-	var y1 := minf(at.y + size.y * b, r.end.y)
-	var x0 := maxf(at.x, r.position.x)
-	var x1 := minf(at.x + size.x * b, r.end.x)
-	if y1 <= y0 or x1 <= x0:
+# r1 and r2: depths of the first two right (copy) turns on the way down, or -1.
+static func _double_node(p: Diagram, r: Rect2, k: int, d: int, r1: int, r2: int, shift: float, alpha: float) -> void:
+	if k == 0 or d >= DOUBLE_DEPTH or minf(r.size.x, r.size.y) < 3.0:
+		var a1 := float(r1 if r1 >= 0 else DOUBLE_DEPTH) + shift
+		var a2 := float(r2 if r2 >= 0 else DOUBLE_DEPTH) + shift
+		var ink := _age_ink(a1).lerp(_age_ink(a2), 0.5)
+		ink.a = alpha
+		var inset := 1.0 if minf(r.size.x, r.size.y) >= 5.0 else 0.0
+		_fill(p, r.grow(-inset), ink)
 		return
-	for i in range(maxi(0, floori((r.position.x - at.x) / b)), mini(int(size.x), ceili((r.end.x - at.x) / b)) + 1):
-		lines.append(Vector2(at.x + i * b, y0))
-		lines.append(Vector2(at.x + i * b, y1))
-	for i in range(maxi(0, floori((r.position.y - at.y) / b)), mini(int(size.y), ceili((r.end.y - at.y) / b)) + 1):
-		lines.append(Vector2(x0, at.y + i * b))
-		lines.append(Vector2(x1, at.y + i * b))
-	if lines.size() > 1:
-		p.canvas.draw_multiline(lines, Color(0, 0, 0, alpha), 1.0)
+	var half := Vector2(r.size.x * 0.5, r.size.y) if k % 2 == 1 else Vector2(r.size.x, r.size.y * 0.5)
+	var step := Vector2(half.x, 0.0) if k % 2 == 1 else Vector2(0.0, half.y)
+	_double_node(p, Rect2(r.position, half), k - 1, d + 1, r1, r2, shift, alpha)
+	var a := d if r1 < 0 else r1
+	var b := r2 if r1 < 0 else (d if r2 < 0 else r2)
+	_double_node(p, Rect2(r.position + step, half), k - 1, d + 1, a, b, shift, alpha)
 
 
 # π digits: every digit is a unit step in direction digit * 36 degrees. The walk
@@ -279,159 +261,99 @@ static func _pi(p: Diagram, n: int, e: float) -> void:
 	p.canvas.draw_circle(head, 3.6, GOLD, true, -1.0, true)
 
 
-# Factorial: every permutation is a card (one cell per object, newest object gold).
-# A tap inserts the new object into each slot of each old permutation, so every card
-# fans out into a stack of cards with the gold cell stepping across.
+# Factorial: a nested fan. The newest object can go in any of its slots, so the top
+# fan has one spoke per slot; each spoke ends in a small copy of the previous whole.
+# A tap makes the old whole one spoke-tip of a new, larger fan and grows copies at
+# the other tips.
 static func _insert(p: Diagram, n: int, e: float) -> void:
-	PermGrid.new(p, n + 2, e).draw()
+	var c := p.bounds.get_center()
+	var radius := 0.46 * minf(p.bounds.size.x, p.bounds.size.y)
+	var m := n + 2
+	var dirs := func(i: int, cnt: int) -> Vector2:
+		return Vector2.from_angle(TAU * i / cnt - PI * 0.5)
+	var cnt := mini(m, 40)
+	var s := minf(0.34, 3.0 / cnt)
+	# Old whole: its centre moves out along spoke 0 while it shrinks to tip size.
+	var old_scale := lerpf(1.0, s, e)
+	_fan(p, c + dirs.call(0, cnt) * radius * e, radius * old_scale, m - 1, 1, e, 1.0)
+	for i in range(cnt):
+		var tip: Vector2 = c + dirs.call(i, cnt) * radius * e
+		_seg(p, c, tip, _age_ink(0.0), 2.0)
+		if i > 0:
+			_fan(p, tip, radius * s * e, m - 1, 1, 0.0, e)
+	p.canvas.draw_circle(c, 3.0, GOLD, true, -1.0, true)
 
 
-class PermGrid:
-	const LEVELS := 4
-	var p: Diagram
-	var objects: int
-	var levels: int
-	var e: float
-	var cell: float
-	var wide := PackedFloat64Array()
-	var tall := PackedFloat64Array()
-	var digit: Array[int] = [0, 0, 0, 0]
-
-	func _init(diagram: Diagram, count: int, ease: float) -> void:
-		p = diagram
-		objects = count
-		e = ease
-		levels = mini(count - 1, LEVELS)
-		wide.resize(levels)
-		tall.resize(levels)
-		wide[0] = objects - 1 + e
-		tall[0] = 1.0 + (objects - 1) * e * (1.0 + _gap(0))
-		for i in range(1, levels):
-			var slots := objects - i
-			if i % 2 == 1:
-				wide[i] = slots * wide[i - 1] + (slots - 1) * _gap(i)
-				tall[i] = tall[i - 1]
-			else:
-				tall[i] = slots * tall[i - 1] + (slots - 1) * _gap(i)
-				wide[i] = wide[i - 1]
-
-	func _gap(i: int) -> float:
-		return 0.3 + 0.55 * i
-
-	func _ink(age: float) -> Color:
-		if age <= 0.0:
-			return GOLD
-		if age < 4.0:
-			return GOLD.lerp(GRAY, age / 4.0)
-		return GRAY.lerp(EDGE, minf((age - 4.0) / 8.0, 1.0))
-
-	func draw() -> void:
-		var area := p.bounds
-		var top := levels - 1
-		var fit := minf(0.94 * area.size.x / wide[top], 0.94 * area.size.y / tall[top])
-		var top_size := clampf(minf(area.size.x, area.size.y) / 9.0, 6.0, 34.0)
-		cell = maxf(minf(clampf(fit, 3.0, top_size), 0.9 * area.size.x / objects), 0.6)
-		_block(top, area.get_center() - Vector2(wide[top], tall[top]) * cell * 0.5)
-
-	func _block(level: int, at: Vector2) -> void:
-		if level < 0:
-			_card(at)
-			return
-		var slots := objects - level
-		var sideways := level % 2 == 1
-		var child := Vector2(wide[level - 1] if level > 0 else objects - 1 + e, tall[level - 1] if level > 0 else 1.0) * cell
-		var gap := _gap(level) * cell
-		var pitch := (child.x + gap) if sideways else (child.y + gap)
-		if level == 0:
-			pitch *= e
-		var lo := (p.bounds.position.x - at.x) if sideways else (p.bounds.position.y - at.y)
-		var hi := (p.bounds.end.x - at.x) if sideways else (p.bounds.end.y - at.y)
-		var reach := child.x if sideways else child.y
-		var first := 0
-		var last := slots - 1
-		if pitch < 0.05:
-			last = 0 # copies still overlap: one card stands for all of them
-		else:
-			first = clampi(floori((lo - reach) / pitch), 0, slots - 1)
-			last = clampi(ceili(hi / pitch), 0, slots - 1)
-		for t in range(first, last + 1):
-			digit[level] = t
-			_block(level - 1, at + (Vector2(pitch * t, 0.0) if sideways else Vector2(0.0, pitch * t)))
-
-	func _card(at: Vector2) -> void:
-		# Where each varying object ends up in the card (index 0 is the newest).
-		var spot: Array[int] = []
-		spot.resize(levels)
-		for i in range(levels - 1, -1, -1):
-			for k in range(i + 1, levels):
-				if spot[k] >= digit[i]:
-					spot[k] += 1
-			spot[i] = digit[i]
-		var order: Array[int] = []
-		for i in range(levels):
-			order.append(i)
-		order.sort_custom(func(a: int, b: int) -> bool: return spot[a] < spot[b])
-		var cursor := 0
-		var x := at.x
-		var base_ink := EDGE.darkened(0.2)
-		for i in order:
-			var run := spot[i] - cursor
-			if run > 0:
-				_fill(Rect2(x, at.y, run * cell, cell), base_ink)
-				x += run * cell
-			var width := cell * (e if i == 0 else 1.0)
-			var pad := 1.0 if cell >= 5.0 else 0.0
-			if width > 2.0 * pad:
-				_fill(Rect2(x + pad, at.y + pad, width - 2.0 * pad, cell - 2.0 * pad), _ink(float(i) - 1.0 + e))
-			x += width
-			cursor = spot[i] + 1
-		var rest := objects - cursor
-		if rest > 0:
-			_fill(Rect2(x, at.y, rest * cell, cell), base_ink)
-
-	func _fill(r: Rect2, ink: Color) -> void:
-		var visible := p.bounds.intersection(r)
-		if visible.has_area():
-			p.canvas.draw_rect(visible, ink)
+# A fan of m spokes around c with spoke length radius; each tip carries a fan of m-1.
+static func _fan(p: Diagram, c: Vector2, radius: float, m: int, depth: int, shift: float, alpha: float) -> void:
+	if not p.bounds.grow(radius).has_point(c):
+		return
+	if m <= 1 or radius < 2.5:
+		var ink := _age_ink(depth + shift)
+		ink.a = alpha
+		p.canvas.draw_circle(c, clampf(radius * 0.5, 1.0, 3.0), ink, true, -1.0, true)
+		return
+	var cnt := mini(m, 12)
+	var s := minf(0.34, 3.0 / cnt)
+	var ink := _age_ink(float(depth - 1) + shift)
+	ink.a = alpha
+	for i in range(cnt):
+		var tip := c + Vector2.from_angle(TAU * i / cnt - PI * 0.5) * radius
+		_seg(p, c, tip, ink, maxf(0.8, 1.6 - 0.3 * depth))
+		_fan(p, tip, radius * s, m - 1, depth + 1, shift, alpha)
 
 
-# Graphs: v labelled points on a ring, every candidate edge present or absent. A
-# tap adds a point and its v-1 new candidate edges (the new doublings), in gold.
+# Graphs: the newest points sit on a ring with every possible edge between them (a
+# thin line when absent, bright when chosen); older points sink into a small cloud
+# at the centre. The newest point's choices flicker through while it lands.
+const GRAPH_RING := 11
+
 static func _graph_choices(p: Diagram, n: int, e: float) -> void:
 	var v := n + 2
 	var area := p.bounds
-	var ring_min := 0.45 * minf(area.size.x, area.size.y)
-	var radius := lerpf(maxf(ring_min, (v - 1) * 14.0 / TAU), maxf(ring_min, v * 14.0 / TAU), e)
-	# New points land at the top of the ring; as the ring outgrows the view its top stays where it started.
-	var centre := area.get_center() + Vector2(0.0, radius - ring_min)
-	var at := func(i: int) -> Vector2:
-		var turn := lerpf(float(i) / maxf(v - 1, 1), float(i) / v, e)
-		return centre + Vector2.from_angle(TAU * turn - PI * 0.5) * radius
-	# ponytail: only the points nearest the top are placed; the rest of a huge ring is off screen.
-	var near := mini(v, 400)
-	var shown: Array[int] = []
-	for i in range(near):
-		shown.append(v - near + i)
-	for i in range(mini(near, v - near)):
-		shown.append(i)
-	var first := maxi(0, v - 44) # only the newest points keep their edges drawn
-	for j in range(first, v):
-		var age := float(v - 1 - j) - 1.0 + e
-		var aj: Vector2 = at.call(j)
-		for i in range(first, j):
-			var present := _edge_on(i, j)
-			var ink := _age_ink(age) if present else SHADE
-			if j == v - 1:
-				ink.a = e
-			_seg(p, at.call(i), aj, ink, 1.2 if present else 0.8)
-	for j in shown:
-		var pos: Vector2 = at.call(j)
-		if area.has_point(pos):
-			var dot := GOLD if j == v - 1 else _age_ink(float(v - 1 - j) - 1.0 + e)
-			p.canvas.draw_circle(pos, 3.4 if j == v - 1 else 2.4, dot, true, -1.0, true)
+	var c := area.get_center()
+	var radius := 0.4 * minf(area.size.x, area.size.y)
+	var step := TAU / GRAPH_RING
+	var spacing := minf(5.0, 0.45 * radius / sqrt(maxf(v, 1.0)))
+	var flick := 0 if e >= 0.999 else 1 + int(e * 8.0)
+	var pos := {}
+	var fade := {}
+	for j in range(maxi(0, v - 1 - GRAPH_RING - 400), v):
+		var a := float(v - 1 - j) - 1.0 + e
+		var t := clampf(a - (GRAPH_RING - 2), 0.0, 1.0)
+		var ring := c + Vector2.from_angle(-PI * 0.5 + a * step) * radius
+		var cloud := c + Vector2.from_angle(j * 2.39996) * spacing * sqrt(j + 1.0)
+		pos[j] = ring.lerp(cloud, t)
+		fade[j] = a
+	var ring_set: Array[int] = []
+	for j in pos.keys():
+		if fade[j] < GRAPH_RING - 1:
+			ring_set.append(j)
+	for x in range(ring_set.size()):
+		for y in range(x + 1, ring_set.size()):
+			var i: int = ring_set[x]
+			var j: int = ring_set[y]
+			var newest := maxi(i, j) == v - 1
+			var present := _edge_on(i, j, flick if newest else 0)
+			var ink := (GOLD if newest else _age_ink(minf(fade[i], fade[j]))) if present else SHADE
+			if newest:
+				ink.a = e if present else 1.0
+			_seg(p, pos[i], pos[j], ink, 1.6 if present else 0.7)
+	# The newest point's choices towards the cloud.
+	var last: Vector2 = pos[v - 1]
+	for j in range(maxi(0, v - 1 - GRAPH_RING - 400), v - GRAPH_RING + 1):
+		if j % 4 == 0 and _edge_on(j, v - 1, flick) and pos.has(j):
+			_seg(p, last, pos[j], Color(GOLD, 0.35 * e), 0.8)
+	for j in pos.keys():
+		var a: float = fade[j]
+		var ink := GOLD if j == v - 1 else _age_ink(a)
+		var r := clampf(radius * 0.035, 3.0, 7.0) if a < GRAPH_RING - 1 else 1.6
+		if j == v - 1:
+			r *= e
+		p.canvas.draw_circle(pos[j], r, ink, true, -1.0, true)
 
 
-static func _edge_on(i: int, j: int) -> bool:
-	var h := ((i + 1) * 73856093) ^ ((j + 1) * 19349663)
+static func _edge_on(i: int, j: int, variant: int) -> bool:
+	var h := ((i + 1) * 73856093) ^ ((j + 1) * 19349663) ^ ((variant + 1) * 83492791)
 	h = (h ^ (h >> 13)) * 1274126177
 	return (h >> 16) & 1 == 1
