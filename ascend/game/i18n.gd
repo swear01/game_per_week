@@ -21,7 +21,6 @@ const EN := {
 	"數列詳情": "Series details",
 	"空白鍵": "Space",
 	"整局完成度": "Run progress",
-	"ASCEND\n通關": "ASCEND\nComplete",
 	"成長，餘額 %s，整局第 %d / %d 系": "Grow, balance %s, series %d / %d",
 	"躍遷，扣除 %s": "Leap, costs %s",
 	"躍遷將跳過%s": "Leap skips %s",

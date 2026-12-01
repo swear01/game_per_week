@@ -14,10 +14,13 @@ const MUTED := Color("#a4a096")
 const RULE := Color("#39372e")
 const MIN_WINDOW_POINTS := Vector2i(320, 240)
 const MIN_UI_ZOOM := 0.80
+const REWIND_SECONDS := 5.0
 
 var run := Run.new()
 var replay_locked := false
 var finish_tween: Tween
+var rewind_tween: Tween
+var reveal_from := 0.0 # journey fraction the ending reveal starts from
 var text_font := SystemFont.new()
 var numeric_font := SystemFont.new()
 var keyboard_focus := false
@@ -178,6 +181,10 @@ func _input(event: InputEvent) -> void:
 			return
 		keyboard_focus = false
 		_show_focus()
+		if run.won and event.button_index == MOUSE_BUTTON_LEFT:
+			_advance_once() # the ending has no buttons: a click replays like Enter
+			get_viewport().set_input_as_handled()
+			return
 	if not event is InputEventKey:
 		return
 	if event.pressed and not event.echo:
@@ -389,16 +396,13 @@ func _close_cheats() -> void:
 func _restore_play_focus() -> void:
 	grow.focus_mode = Control.FOCUS_ALL
 	advance.focus_mode = Control.FOCUS_ALL
-	if run.won:
-		advance.grab_focus()
-	else:
+	if not run.won:
 		grow.grab_focus()
 
 func _jump_to_stage(index: int) -> void:
 	if not run.jump_to_stage(index):
 		return
-	if finish_tween:
-		finish_tween.kill()
+	_stop_ending()
 	replay_locked = false
 	_set_finish_reveal(0.0)
 	_refresh()
@@ -453,8 +457,12 @@ func _float_gain(origin: Vector2) -> void:
 
 func _advance_once() -> void:
 	if run.won:
+		if rewind_tween:
+			rewind_tween.custom_step(REWIND_SECONDS) # Enter skips the rewind to the crystal
+			return
 		if replay_locked:
 			return
+		_stop_ending()
 		run.reset()
 	elif run.ready():
 		var skipping := run.can_skip()
@@ -469,14 +477,52 @@ func _advance_once() -> void:
 	_clear_gains()
 	_refresh()
 
+# Ascend plays the whole climb backwards, Rayo down to the first polygon, then the crystal traces itself.
+func _start_rewind() -> void:
+	reveal_from = 0.0
+	journey.spin = true
+	_set_finish_reveal(0.0)
+	tower.visible = true
+	stage_label.visible = true
+	rewind_tween = create_tween()
+	rewind_tween.tween_method(_set_rewind, 0.0, 1.0, REWIND_SECONDS).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	rewind_tween.tween_callback(_finish_rewind)
+
+func _set_rewind(value: float) -> void:
+	var at := clampf((1.0 - value) * Growth.count(), 0.0, Growth.count())
+	var stage := clampi(floori(at), 0, Growth.count() - 1)
+	_clip_tower(stage)
+	tower.hold(stage, roundi((at - stage) * Growth.budget(stage)))
+	stage_label.text = Growth.title(stage)
+	stage_label.add_theme_font_size_override("font_size", _font_size(text_font, stage_label.text, stage_label.size.x, 28, 15))
+	wash = journey.BEFORE_FINISH * at / Growth.count()
+	queue_redraw()
+
+func _finish_rewind() -> void:
+	rewind_tween = null
+	tower.visible = false
+	stage_label.visible = false
+	finish_tween = create_tween()
+	finish_tween.tween_method(_set_finish_reveal, 0.0, 1.0, 1.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+func _stop_ending() -> void:
+	for tween in [rewind_tween, finish_tween]:
+		if tween and tween.is_valid():
+			tween.kill()
+	rewind_tween = null
+	finish_tween = null
+
+func _clip_tower(stage: int) -> void:
+	tower.clip_contents = Growth.key(stage) not in ["harmonic", "inverse_sqrt", "golomb", "log_add", "triangular", "rule90", "primes"]
+
 func _unlock_replay() -> void:
 	replay_locked = false
 	_refresh()
 
 func _refresh() -> void:
 	var just_won := run.won and not ending.visible
-	for item in [grow, stage_label, hint, tower, price]:
-		item.visible = not run.won
+	for item in [grow, stage_label, hint, tower, price, advance]:
+		item.visible = not run.won or (rewind_tween != null and item in [stage_label, tower])
 	ending.visible = run.won
 	if run.won:
 		if wash_tween:
@@ -485,10 +531,11 @@ func _refresh() -> void:
 		was_ready = false
 		if just_won:
 			if tower._reduced():
+				reveal_from = journey.BEFORE_FINISH
+				journey.spin = false
 				_set_finish_reveal(1.0)
 			else:
-				finish_tween = create_tween()
-				finish_tween.tween_method(_set_finish_reveal, 0.0, 1.0, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+				_start_rewind()
 		action_label.text = tr("再玩")
 		advance.accessibility_name = action_label.text
 		advance.disabled = replay_locked
@@ -514,7 +561,7 @@ func _refresh() -> void:
 		_set_finish_reveal(0.0)
 	journey.progress = journey.BEFORE_FINISH * (run.stage + progress_fraction) / Growth.count()
 	_move_wash(journey.progress, ready)
-	tower.clip_contents = Growth.key(run.stage) not in ["harmonic", "inverse_sqrt", "golomb", "log_add", "triangular", "rule90", "primes"]
+	_clip_tower(run.stage)
 	tower.show_progress(run.stage, run.step, target)
 	_fit_text()
 	_show_focus()
@@ -629,15 +676,16 @@ func _show_focus() -> void:
 
 func _set_finish_reveal(value: float) -> void:
 	finish_reveal = value
-	if run.won:
-		wash = lerpf(journey.BEFORE_FINISH, 1.0, value)
+	if run.won and not rewind_tween:
+		wash = lerpf(reveal_from, 1.0, value)
 	queue_redraw()
 	journey.visible = run.won # the wash carries total progress in play; the crystal is the ending emblem
 	journey.modulate.a = value
+	ending.modulate.a = value
 	journey.position = journey_final.position
 	journey.size = journey_final.size
 	if run.won:
-		journey.progress = lerpf(journey.BEFORE_FINISH, 1.0, value)
+		journey.progress = lerpf(reveal_from, 1.0, value)
 
 func _layout() -> void:
 	_clear_gains()
@@ -674,8 +722,8 @@ func _layout() -> void:
 	tower.grid_side_room = tower.position.x
 	tower.queue_redraw()
 	var room := bottom - score_top
-	var crystal_side := clampf(room * 0.29, 28.0, 116.0)
-	var caption_height := minf(100.0, room * 0.55)
+	var crystal_side := clampf(room * 0.5, 40.0, 260.0)
+	var caption_height := minf(64.0, room * 0.25)
 	var crystal_top := score_top + (room - crystal_side - 12.0 - caption_height) * 0.5
 	journey_final = Rect2((width - crystal_side) * 0.5, crystal_top, crystal_side, crystal_side)
 	_set_finish_reveal(finish_reveal)
