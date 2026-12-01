@@ -8,7 +8,10 @@ const BEFORE_FINISH := 7.0 / 8.0
 const TILT := 0.32 # radians the camera looks down on the rim
 const TURN := 0.45 # radians per second
 
-var spin := true
+var spin := true:
+	set(value):
+		spin = value
+		set_process(spin and is_visible_in_tree())
 var angle := 0.6
 
 var progress := 0.0:
