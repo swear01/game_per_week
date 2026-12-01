@@ -5,6 +5,7 @@ const WHITE := Color("#e9e6dd")
 const GRAY := Color("#8a8678")
 const EDGE := Color("#625744")
 const SHADE := Color("#383125")
+const TREE_ALT := Color("#8fb0b8") # TREE's second node colour
 const LateMachines = preload("res://late_machines.gd")
 
 
@@ -375,5 +376,7 @@ static func _tree_glyph(p, j: int, at: Vector2, gap: float, g: float, ink: Color
 		var q: Vector2 = par + Vector2(float(((h >> (7 + 2 * i)) % 3) - 1) * 0.9 * s, -0.9 * s)
 		p.stroke(par, q, Color(ink, 0.7 * ink.a))
 		pts.append(q)
-	for q: Vector2 in pts:
-		p.dot(q.x, q.y, ink, maxf(0.3, s * 0.28))
+	var alt := Color(ink.lerp(TREE_ALT, 0.65), ink.a)
+	for i: int in pts.size():
+		var q: Vector2 = pts[i]
+		p.dot(q.x, q.y, alt if (h >> (11 + i)) & 1 else ink, maxf(0.3, s * 0.28))
