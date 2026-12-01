@@ -79,7 +79,7 @@ func _run() -> void:
 	_key(KEY_ENTER)
 	_check(game.run.won and not game.tower.visible and game.rewind_tween == null, "Enter skips the rewind instead of replaying")
 	await create_timer(1.3).timeout
-	_check(game.ending.visible and game.journey.progress == 1.0 and is_equal_approx(game.wash, 1.0), "the finished crystal accompanies the ending")
+	_check(game.ending.visible and not game.advance.visible and game.ending.text == "ASCEND" and game.journey.progress == 1.0 and is_equal_approx(game.wash, 1.0), "the finished crystal accompanies the ending")
 	_key(KEY_ENTER)
 	_check(game.journey.progress == 0.0 and game.score.text == "1" and game.hint.text.is_empty(), "replay starts fresh")
 	await create_timer(0.5).timeout

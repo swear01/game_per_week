@@ -181,6 +181,10 @@ func _input(event: InputEvent) -> void:
 			return
 		keyboard_focus = false
 		_show_focus()
+		if run.won and event.button_index == MOUSE_BUTTON_LEFT:
+			_advance_once() # the ending has no buttons: a click replays like Enter
+			get_viewport().set_input_as_handled()
+			return
 	if not event is InputEventKey:
 		return
 	if event.pressed and not event.echo:
@@ -392,9 +396,7 @@ func _close_cheats() -> void:
 func _restore_play_focus() -> void:
 	grow.focus_mode = Control.FOCUS_ALL
 	advance.focus_mode = Control.FOCUS_ALL
-	if run.won:
-		advance.grab_focus()
-	else:
+	if not run.won:
 		grow.grab_focus()
 
 func _jump_to_stage(index: int) -> void:
@@ -478,6 +480,7 @@ func _advance_once() -> void:
 # Ascend plays the whole climb backwards, Rayo down to the first polygon, then the crystal traces itself.
 func _start_rewind() -> void:
 	reveal_from = 0.0
+	journey.spin = true
 	_set_finish_reveal(0.0)
 	tower.visible = true
 	stage_label.visible = true
@@ -486,8 +489,8 @@ func _start_rewind() -> void:
 	rewind_tween.tween_callback(_finish_rewind)
 
 func _set_rewind(value: float) -> void:
-	var at := (1.0 - value) * Growth.count()
-	var stage := mini(floori(at), Growth.count() - 1)
+	var at := clampf((1.0 - value) * Growth.count(), 0.0, Growth.count())
+	var stage := clampi(floori(at), 0, Growth.count() - 1)
 	_clip_tower(stage)
 	tower.hold(stage, roundi((at - stage) * Growth.budget(stage)))
 	stage_label.text = Growth.title(stage)
@@ -504,9 +507,10 @@ func _finish_rewind() -> void:
 
 func _stop_ending() -> void:
 	for tween in [rewind_tween, finish_tween]:
-		if tween:
+		if tween and tween.is_valid():
 			tween.kill()
 	rewind_tween = null
+	finish_tween = null
 
 func _clip_tower(stage: int) -> void:
 	tower.clip_contents = Growth.key(stage) not in ["harmonic", "inverse_sqrt", "golomb", "log_add", "triangular", "rule90", "primes"]
@@ -517,7 +521,7 @@ func _unlock_replay() -> void:
 
 func _refresh() -> void:
 	var just_won := run.won and not ending.visible
-	for item in [grow, stage_label, hint, tower, price]:
+	for item in [grow, stage_label, hint, tower, price, advance]:
 		item.visible = not run.won or (rewind_tween != null and item in [stage_label, tower])
 	ending.visible = run.won
 	if run.won:
@@ -528,6 +532,7 @@ func _refresh() -> void:
 		if just_won:
 			if tower._reduced():
 				reveal_from = journey.BEFORE_FINISH
+				journey.spin = false
 				_set_finish_reveal(1.0)
 			else:
 				_start_rewind()
@@ -717,8 +722,8 @@ func _layout() -> void:
 	tower.grid_side_room = tower.position.x
 	tower.queue_redraw()
 	var room := bottom - score_top
-	var crystal_side := clampf(room * 0.29, 28.0, 116.0)
-	var caption_height := minf(100.0, room * 0.55)
+	var crystal_side := clampf(room * 0.5, 40.0, 260.0)
+	var caption_height := minf(64.0, room * 0.25)
 	var crystal_top := score_top + (room - crystal_side - 12.0 - caption_height) * 0.5
 	journey_final = Rect2((width - crystal_side) * 0.5, crystal_top, crystal_side, crystal_side)
 	_set_finish_reveal(finish_reveal)
