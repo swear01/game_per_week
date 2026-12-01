@@ -36,6 +36,15 @@ func show_progress(current: int, count: int, _target: int) -> void:
 	set_process(_tapping)
 	queue_redraw()
 
+# Show a settled frame with no tap animation; the next show_progress starts fresh.
+func hold(current: int, count: int) -> void:
+	_ready_seen = false
+	_tapping = false
+	set_process(false)
+	series = current
+	step = count
+	queue_redraw()
+
 func _reduced() -> bool:
 	return DisplayServer.has_method("accessibility_should_reduce_animation") and int(DisplayServer.accessibility_should_reduce_animation()) > 0 # -1 means unsupported
 
