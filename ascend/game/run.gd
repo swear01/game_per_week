@@ -443,6 +443,9 @@ func _settle_leap(position: int, reached: int, required: int, parameter: String)
 		# Paid early from the carried balance: what is left is balance − price.
 		_carry = Scale.sub(_total(_gain(position, reached, parameter), reached, true), price_scale)
 		contribution = "(%s − %s)" % [_exact_value(position, reached, parameter), _exact_value(position, required, parameter)]
+		var unpaid := _scaled_fee(required - reached, _previous_fee)
+		if not unpaid.is_empty():
+			contribution = "%s − %s" % [contribution, unpaid]
 	elif reached != required:
 		var after := _exact_value(position, reached, parameter)
 		var gate_value := _exact_value(position, required, parameter)
