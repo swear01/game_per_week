@@ -29,7 +29,14 @@ func target() -> int:
 	return Growth.safe_target(stage, _discount)
 
 func ready() -> bool:
-	return not won and step >= target()
+	return not won and (step >= target() or _covered())
+
+# A balance carried in from earlier stages can pay the gate before this stage reaches it.
+func _covered() -> bool:
+	if stage == 0:
+		return false
+	var price := _total(_gain(stage, target(), _current_parameter()), target(), false)
+	return not price.bound and Scale.cmp(_total(_gain(stage, step, _current_parameter()), step, true), price) >= 0
 
 func skip_price() -> String:
 	if Growth.key(stage) == "fib" and stage + 2 < Growth.count() and Growth.key(stage + 1) == "double" and Growth.budget(stage + 1) == 70:
@@ -432,6 +439,13 @@ func _settle_leap(position: int, reached: int, required: int, parameter: String)
 		# the fee swallows the gate's gain; only taps beyond the gate carry on
 		_carry = Scale.num(_numeric_gain(position, reached, parameter) - _numeric_gain(position, required, parameter))
 		contribution = "%s − %s" % [_exact_value(position, reached, parameter), POLYGON_FEE]
+	elif reached < required:
+		# Paid early from the carried balance: what is left is balance − price.
+		_carry = Scale.sub(_total(_gain(position, reached, parameter), reached, true), price_scale)
+		contribution = "(%s − %s)" % [_exact_value(position, reached, parameter), _exact_value(position, required, parameter)]
+		var unpaid := _scaled_fee(required - reached, _previous_fee)
+		if not unpaid.is_empty():
+			contribution = "%s − %s" % [contribution, unpaid]
 	elif reached != required:
 		var after := _exact_value(position, reached, parameter)
 		var gate_value := _exact_value(position, required, parameter)

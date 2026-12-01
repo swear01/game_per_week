@@ -107,6 +107,7 @@ func _initialize() -> void:
 	passed = check_large_carry() and passed
 	passed = check_stage_jumps() and passed
 	passed = check_decimal_scale() and passed
+	passed = check_carry_pays_leap() and passed
 	if passed:
 		print("Ascend: %d series, %d taps, handoffs, credit, shortcut, carried balance and stage jumps OK" % [Growth.count(), total])
 	else:
@@ -446,3 +447,21 @@ func _stage_index(key: String) -> int:
 		if Growth.key(stage) == key:
 			return stage
 	return -1
+
+# A balance carried in that already covers the gate unlocks the leap at step 0; the rest carries on.
+func check_carry_pays_leap() -> bool:
+	var run := Run.new()
+	var index := 0
+	while Growth.key(index) != "rule90":
+		index += 1
+	run.jump_to_stage(index)
+	var price := run._total(run._gain(index, run.target(), ""), run.target(), false).x as float
+	run._carry = Scale.num(price + 100.5)
+	var ok := run.step == 0 and run.ready()
+	run.advance()
+	ok = ok and run.stage == index + 1 and absf(run._carry.x - 100.5) < 1e-6
+	run._carry = Scale.num(1.0)
+	ok = ok and not run.ready()
+	if not ok:
+		push_error("carried balance must pay the leap early and keep the change")
+	return ok
