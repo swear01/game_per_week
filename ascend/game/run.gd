@@ -39,7 +39,7 @@ func _covered() -> bool:
 	return not price.bound and Scale.cmp(_total(_gain(stage, step, _current_parameter()), step, true), price) >= 0
 
 func skip_price() -> String:
-	if Growth.key(stage) == "fib" and stage + 2 < Growth.count() and Growth.key(stage + 1) == "double" and Growth.budget(stage + 1) == 70:
+	if Growth.key(stage) == "fib" and stage + 2 < Growth.count() and Growth.key(stage + 1) == "double":
 		return Growth.value(stage + 1, Growth.budget(stage + 1))
 	return ""
 

@@ -38,7 +38,7 @@ func _initialize() -> void:
 		if Growth.key(stage) == "graphs":
 			passed = passed and run.balance_text() == "1.79799×10^951" and run.cost_text() == run.balance_text()
 		if Growth.key(stage) == "tower":
-			passed = passed and run.balance_text().begins_with("f[4](")
+			passed = passed and run.balance_text().begins_with("10↑↑")
 		if stage + 1 < Growth.count():
 			var quote := run.next_price()
 			var cost := run.next_target()
@@ -48,7 +48,7 @@ func _initialize() -> void:
 				passed = passed and run.balance_text() == balance
 		else:
 			run.advance()
-	passed = passed and run.won and total == 2586
+	passed = passed and run.won and total == 1497
 	for i in range(Growth.count()): # late gate prices strictly increase from stage to stage
 		if i > 0 and Growth.key(i) in Magnitudes.LATE_RUNGS and Scale.cmp(late_prices[i], late_prices[i - 1]) <= 0:
 			push_error("gate price of %s does not exceed the one before" % Growth.key(i))
@@ -208,7 +208,7 @@ func check_readable_balances() -> bool:
 		if key == "sandpile":
 			passed = passed and run.balance_text() == "4.16668×10^16"
 		if key == "tower_in_tower":
-			passed = passed and run.compact_balance().begins_with("f[6](")
+			passed = passed and run.compact_balance().begins_with("10↑↑(10↑↑")
 		if key == "busy_beaver":
 			passed = passed and run.compact_cost().contains("×")
 		if key not in ["log_add", "plane_partitions", "tower_in_tower"]:
@@ -217,7 +217,7 @@ func check_readable_balances() -> bool:
 		if key == "log_add":
 			passed = check_amount(run.balance_text(), 18951172, "million-step carry into triangular") and passed
 		if key == "tower_in_tower":
-			passed = passed and run.balance_text().begins_with("f[6](") and run.balance_detail().contains("2 ↑↑ (2 ↑↑ 1000001)")
+			passed = passed and run.balance_text().begins_with("10↑↑(10↑↑") and run.balance_detail().contains("2 ↑↑ (2 ↑↑ 1000001)")
 	return passed
 
 func check_last_increments() -> bool:
@@ -273,7 +273,7 @@ func check_last_increments() -> bool:
 			"conway":
 				run.step = 1
 				passed = passed and run.last_increment_text() == "f[ω²](1)"
-				passed = passed and run.balance_detail().contains("G(78)")
+				passed = passed and run.balance_detail().contains("G(64)")
 			"busy_beaver":
 				run.step = 108
 				passed = passed and run.last_increment_text().contains("f[SVO](7)")
@@ -285,7 +285,7 @@ func check_last_increments() -> bool:
 			"square", "growing_power", "tower":
 				# Adjacent tower layers: the increment is about the new term, never ≥0.
 				run.step = {"square": 22, "growing_power": 9, "tower": 5}[Growth.key(stage)]
-				passed = _expect(run.last_increment_text().begins_with("f["), "%s increment %s" % [Growth.key(stage), run.last_increment_text()]) and passed
+				passed = _expect(run.last_increment_text().begins_with("10"), "%s increment %s" % [Growth.key(stage), run.last_increment_text()]) and passed
 		run.step = gate
 		run.advance()
 	return passed
@@ -316,10 +316,10 @@ func check_leap_display(run: Run, stage: int, tap: int, gate: Dictionary, before
 		return false
 	if Growth.key(stage) in Magnitudes.LATE_RUNGS:
 		for shown in [run.balance_text(), run.cost_text(), run.compact_balance(), run.compact_cost(), run.last_increment_text()]:
-			if not _is_late_form(shown) and not _is_plain_sci(shown):
-				push_error("%s tap %d: %s is neither plain scientific nor f[α](n)" % [Growth.key(stage), tap, shown])
+			if not _is_late_form(shown) and not _is_plain_sci(shown) and not _is_structure(shown):
+				push_error("%s tap %d: %s is neither scientific, a 10-tower nor f[α](n)" % [Growth.key(stage), tap, shown])
 				return false
-			if shown.length() > 24:
+			if shown.length() > (40 if _is_structure(shown) else 24):
 				push_error("%s tap %d: %s is too long" % [Growth.key(stage), tap, shown])
 				return false
 		if tap > 0 and Scale.cmp(balance, before) <= 0:
@@ -332,6 +332,11 @@ func check_leap_display(run: Run, stage: int, tap: int, gate: Dictionary, before
 func _is_late_form(text: String) -> bool:
 	var re := RegEx.create_from_string("^([0-9]+×)?f\\[(%s)\\]\\([0-9]+\\)$" % "|".join(Magnitudes.LEVELS.map(func(l: String) -> String: return l.replace("^", "\\^").replace("+", "\\+"))))
 	return re.search(text) != null
+
+
+# 10^(…), 10↑↑…, 10↑↑↑…, 10↑{r}…: the stage's own structure with no arithmetic left in it.
+func _is_structure(text: String) -> bool:
+	return RegEx.create_from_string("^((10\\^)+\\(|10↑+|10↑\\{[0-9]+\\})[0-9.×^()↑]+\\)?$").search(text) != null
 
 
 func _is_plain_sci(text: String) -> bool:
@@ -417,7 +422,7 @@ func check_decimal_scale() -> bool:
 	passed = _expect(price == "10^(9.09807×10^22)", "2^(2^78) reads %s" % price) and passed
 	passed = _expect(Scale.text(Scale.tower2(Scale.num(5.0))) == "2.00353×10^19728", "2↑↑5") and passed
 	var power := Scale.text(Magnitudes.of(_stage_index("growing_power"), 78))
-	passed = _expect(power == "f[3](78)", "growing_power n78 reads %s" % power) and passed
+	passed = _expect(power == "10^(2.69307×10^116)", "growing_power n78 reads %s" % power) and passed
 	var banned := ["≈", "…", "Δ", "Q"]
 	var run := Run.new()
 	var stage_count := Growth.count()
