@@ -27,12 +27,12 @@ static func is_late(stage: int) -> bool:
 	return Growth.key(stage) in LATE_RUNGS
 
 
-# Scientific notation while it lasts (10^t with t below 10^6); then f[α](n).
+# The stage's own structure (10^…, 10↑↑h, 10↑^r k) while it is known; then f[α](n).
 static func of(stage: int, n: int) -> Dictionary:
 	n = mini(n, Growth.INT_MAX - 3) # n + 2 must not wrap; a slightly smaller n only understates
 	var rung := LATE_RUNGS.find(Growth.key(stage))
 	var m := _native(stage, n)
-	if rung < 0 or (not m.is_empty() and (m.kind == Scale.NUM or (m.kind == Scale.TOWER and m.h.kind == Scale.NUM and m.h.x == 1.0))):
+	if rung < 0 or not m.is_empty():
 		return m
 	return Scale.late(rung, n, label(rung, n), 1.0, label(rung, maxi(n - 1, 0)))
 

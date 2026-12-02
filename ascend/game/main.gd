@@ -4,6 +4,7 @@ const JourneyMark = preload("res://journey_mark.gd")
 const Run = preload("res://run.gd")
 const Growth = preload("res://growth.gd")
 const Tower = preload("res://tower.gd")
+const SupLabel = preload("res://sup_label.gd")
 const I18n = preload("res://i18n.gd")
 const THEME_MUSIC: AudioStreamOggVorbis = preload("res://music/ascend_theme.ogg")
 # Sound -> volume in dB, kept under the music (-8 dB); the tap is the softest since it repeats.
@@ -433,7 +434,7 @@ func _clear_gains() -> void:
 		label.queue_free()
 
 func _float_gain(origin: Vector2) -> void:
-	var label := Label.new()
+	var label: Label = SupLabel.new()
 	label.text = _fit_amount(_gain_text, size.x - 16.0, 16)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_set_style(label, numeric_font, _font_size(numeric_font, label.text, size.x - 16.0, 22, 12), GOLD)
@@ -634,7 +635,7 @@ func _toggle_details() -> void:
 	if run.stage == 0:
 		rule += "\n" + Growth.value(0, run.step)
 	var growth_info := "%s%s%s\n\n%s" % [rule, stage_record, comparison_line, run.balance_detail()]
-	detail_content = leap_info + "\n\n" + growth_info + "\n\n" + tr("畫面數字以 10 為底取近似值；f[α](n) 是快速成長階層第 α 層在第 n 步，α 愈大長得愈快。")
+	detail_content = leap_info + "\n\n" + growth_info + "\n\n" + tr("畫面數字以 10 為底取近似值；10↑↑h 是 h 層高的 10 次方塔，多一個 ↑ 就多一層疊代；f[α](n) 是快速成長階層第 α 層在第 n 步，α 愈大長得愈快。")
 	_layout_details(0)
 	details.show()
 
@@ -764,7 +765,7 @@ func _fit_text() -> void:
 	score.text = _compact(score_text, score_width, 28, func(w: int) -> String: return run.compact_balance(w).trim_prefix("≈"))
 	var score_max := maxi(23, mini(146, floori(planned_score_height * 0.84)))
 	var pixels := _font_size(numeric_font, score.text, score_width, score_max, 23)
-	while pixels > 23 and numeric_font.get_height(pixels) > planned_score_height - 2.0:
+	while pixels > 23 and SupLabel.measure(numeric_font, score.text, pixels).y > planned_score_height - 2.0:
 		pixels -= 1
 	score.add_theme_font_size_override("font_size", pixels)
 	score.size.y = planned_score_height
@@ -778,6 +779,8 @@ func _font_size(font: Font, value: String, width: float, preferred: int, smalles
 	return clampi(floori(float(preferred) * width / maxf(1.0, _measure(font, value, preferred))), smallest, preferred)
 
 func _measure(font: Font, value: String, pixels: int) -> float:
+	if font == numeric_font:
+		return SupLabel.measure(font, value, pixels).x
 	return font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1.0, pixels).x
 
 func _set_style(item: Label, font: Font, pixels: int, color: Color) -> void:
