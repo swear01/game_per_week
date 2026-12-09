@@ -225,7 +225,7 @@ static func _slices(p, key: String, n: int, e: float, alpha: float, s: float, li
 		if a <= 0.0 or n - k < 0:
 			continue
 		var kxf := _about(SLICE_ANCHOR, pow(SLICE_RECEDE, z))
-		_rows(p, kxf, key, n - k, e if k == 0 else 1.0, a, minf(z * 0.3, 0.9), s, k * per, false)
+		_rows(p, kxf, key, n - k, e if k == 0 else 1.0, a, minf(z * 0.3, 0.9), s, k * per, live and k == 0)
 
 
 # ---- 4D: an isometric lattice of mini-towers; node (i, j, l) is i + j + l steps from the front. ----
