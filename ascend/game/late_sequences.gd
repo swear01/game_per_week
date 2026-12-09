@@ -99,37 +99,64 @@ static func _graham_x(k: int, j: int, cx: float, w: float) -> Vector2:
 	return Vector2(cx + off + (float(j % s.x) - float(cnt - 1) * 0.5) * GRAHAM_PITCH * sc, float(row) * GRAHAM_ROW * sc)
 
 
+# A tap has two beats. 0..0.38: the top band squeezes into a gold core on the
+# centre axis. 0.38..1: the core bursts up into the new band while the stack
+# sinks and dims. Every 16th layer a gold shimmer crosses the new band.
+const GRAHAM_SQUEEZE := 0.38
+
+
 static func _graham(p, n: int, phase: float, _machine: Dictionary) -> void:
 	var e: float = 1.0 if n <= 0 else clampf(phase, 0.0, 1.0)
+	var b1: float = smoothstep(0.0, 1.0, e / GRAHAM_SQUEEZE)
+	var b2: float = clampf((e - GRAHAM_SQUEEZE) / (1.0 - GRAHAM_SQUEEZE), 0.0, 1.0)
+	var burst: float = 1.0 - pow(1.0 - b2, 3.0)
+	var squeeze: float = b1 * (1.0 - burst) if n > 0 else 0.0
 	var v: Rect2 = _view(p)
 	var cx: float = v.get_center().x
 	var w: float = v.size.x
-	var y: float = v.position.y + 3.0 - _graham_h(n, w) * (1.0 - e)
+	var y0: float = v.position.y + 3.0 - _graham_h(n, w) * (1.0 - burst)
+	var core: Vector2 = Vector2(cx, y0 + _graham_h(n, w) + _graham_h(n - 1, w) * 0.4)
+	var y: float = y0
 	for k: int in range(n, -1, -1):
 		if y > v.end.y:
 			break
 		var s: Vector2i = _graham_shape(k, w)
 		var m: int = mini(3 * int(pow(3.0, float(mini(k, 7)))), s.x * s.y)
 		var fresh: bool = k == n and n > 0
-		var age: float = 0.0 if k == n else float(n - k) - (1.0 - e)
-		var ink: Color = _seq_ink(age, e if fresh else 1.0)
+		var age: float = 0.0 if k == n else float(n - k) - (1.0 - burst)
+		var ink: Color = _seq_ink(age, minf(1.0, b2 * 3.0) if fresh else 1.0)
+		var pinch: float = squeeze if k == n - 1 else 0.0
+		if pinch > 0.0:
+			ink = Color(ink.lerp(GOLD, pinch), ink.a)
 		var sc: float = _gsc(k)
 		var ap: float = 0.95 * (0.7 + 0.6 * _gfr(k + 3))
-		var sc_p: float = _gsc(k - 1)
-		for j: int in range(m):
+		for j: int in range(m if (not fresh or b2 > 0.0) else 0):
 			var at: Vector2 = _graham_x(k, j, cx, w)
-			var x: float = at.x
+			var x: float = lerpf(at.x, cx, 0.92 * pinch)
+			var top: float = y + at.y
 			var sz: float = sc
 			if fresh:
-				var pm: Vector2i = _graham_shape(k - 1, w)
-				x = lerpf(_graham_x(k - 1, mini(j / 3, pm.x * pm.y - 1), cx, w).x, x, e)
-				sz = lerpf(sc_p, sc, e)
-			var top: float = y + at.y
+				x = lerpf(core.x, at.x, burst)
+				top = lerpf(core.y, top, burst)
+				sz = lerpf(_gsc(k - 1), sc, burst)
 			if top > v.end.y or top < v.position.y - GRAHAM_ROW:
 				continue
 			p.stroke(Vector2(x - ap * sz, top + 1.8 * sz), Vector2(x, top), ink)
 			p.stroke(Vector2(x, top), Vector2(x + ap * sz, top + 1.8 * sz), ink)
 		y += _graham_h(k - 1, w) if k > 0 else 0.0
+	if n <= 0:
+		return
+	var glow: float = b1 if e < GRAHAM_SQUEEZE else pow(1.0 - b2, 2.0)
+	if glow > 0.0:
+		p.dot(core.x, core.y, Color(GOLD, 0.3 * glow), 0.6 + 1.8 * glow)
+		p.dot(core.x, core.y, Color(GOLD.lerp(WHITE, glow), glow), 0.3 + 0.8 * glow)
+	if n % 16 == 0 and b2 > 0.0:
+		var st: float = clampf(float(n) / 64.0, 0.25, 1.0)
+		var sh: float = sin(PI * b2)
+		var ly: float = p.origin.y + (y0 + _graham_h(n, w) * 0.5) * p.unit
+		var lx: float = lerpf(p.bounds.position.x, p.bounds.end.x, b2)
+		p.line(Vector2(p.bounds.position.x, ly), Vector2(p.bounds.end.x, ly), Color(GOLD, 0.55 * st * sh), p.unit * (0.25 + 0.35 * st))
+		p.line(Vector2(lx - p.unit * 14.0 * st, ly), Vector2(lx, ly), Color(WHITE, st * sh), p.unit * (0.35 + 0.45 * st))
 
 
 # --- 30 conway: three petals, each a whole copy of the last figure ----------
@@ -217,8 +244,17 @@ static func _bowers(p, n: int, phase: float, _machine: Dictionary) -> void:
 const FAST_GOODSTEIN_MS := 280.0
 
 
+# Two beats: 0..0.45 the carry flashes white and every branch blooms outward
+# with golden echo forks; 0.45..1 the echoes fade into the settled next tree.
+const FG_BLOOM := 0.45
+
+
 static func _fast_goodstein(p, n: int, phase: float, _machine: Dictionary) -> void:
 	var e: float = 1.0 if n <= 0 else clampf(phase, 0.0, 1.0)
+	var b1: float = clampf(e / FG_BLOOM, 0.0, 1.0)
+	var b2: float = clampf((e - FG_BLOOM) / (1.0 - FG_BLOOM), 0.0, 1.0)
+	var mv: float = smoothstep(0.0, 1.0, b1)
+	var echo: float = (b1 if e < FG_BLOOM else 1.0 - b2) if n > 0 else 0.0
 	var old_t: Dictionary = _fg_screen(maxi(n, 0))
 	var new_t: Dictionary = _fg_screen(maxi(n, 0) + 1)
 	var keys: Array = new_t.keys()
@@ -228,19 +264,25 @@ static func _fast_goodstein(p, n: int, phase: float, _machine: Dictionary) -> vo
 	var pos: Dictionary = {}
 	var ink: Dictionary = {}
 	for k in keys:
-		var a: Vector2 = _fg_anchor(old_t, k)
-		var b: Vector2 = _fg_anchor(new_t, k)
-		pos[k] = a.lerp(b, e)
+		pos[k] = _fg_anchor(old_t, k).lerp(_fg_anchor(new_t, k), mv)
 		if not old_t.has(k):
-			ink[k] = Color(GOLD, e)
+			ink[k] = Color(WHITE.lerp(GOLD, b2), mv)
 		elif not new_t.has(k):
-			ink[k] = Color(GRAY, 1.0 - e)
+			ink[k] = Color(GRAY, 1.0 - mv)
 		else:
 			ink[k] = GRAY
+	var root: Vector2 = pos["r"]
+	for k in keys:
+		pos[k] = root + (pos[k] - root) * (1.0 + 0.1 * echo)
 	for k in keys:
 		var par: String = (new_t[k][1] if new_t.has(k) else old_t[k][1])
-		if par != "":
-			p.stroke(pos[par], pos[k], Color(ink[k], 0.7 * ink[k].a))
+		if par == "":
+			continue
+		p.stroke(pos[par], pos[k], Color(ink[k], 0.7 * ink[k].a))
+		if echo > 0.0:
+			var d: Vector2 = (pos[k] - pos[par]) * (0.6 + 0.5 * echo)
+			for sg: float in [-1.0, 1.0]:
+				p.stroke(pos[par], pos[par] + d.rotated(sg * 0.42 * echo), Color(GOLD, 0.45 * echo * ink[k].a))
 	for k in keys:
 		p.dot(pos[k].x, pos[k].y, ink[k], 1.0 if k != "r" else 1.3)
 
