@@ -98,7 +98,7 @@ func _tap_ms() -> float:
 # Mashing shortens each tap's animation so it lands before the next tap restarts it.
 func _effective_tap_ms() -> float:
 	var base := _tap_ms()
-	return clampf(_cadence_ms * 0.85, 85.0, base) if _cadence_ms > 0.0 else base
+	return clampf(_cadence_ms * 0.85, minf(85.0, base), base) if _cadence_ms > 0.0 else base
 
 func _area() -> Rect2:
 	var margin := maxf(6.0, float(cell))
