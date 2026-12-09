@@ -25,6 +25,8 @@ var center := 0
 var _tapping := false
 var _started := 0
 var _ready_seen := false
+var _last_tap_ms := 0
+var _cadence_ms := 0.0 # Smoothed gap between consecutive taps; 0 when not mashing.
 
 func show_progress(current: int, count: int, _target: int) -> void:
 	var tapped := _ready_seen and current == series and count == step + 1
@@ -33,6 +35,13 @@ func show_progress(current: int, count: int, _target: int) -> void:
 	step = count
 	_tapping = tapped and size.x >= 50.0 and not _reduced()
 	_started = Time.get_ticks_msec()
+	var gap := float(_started - _last_tap_ms)
+	if tapped and _last_tap_ms > 0 and gap <= 600.0:
+		gap = maxf(gap, 1.0)
+		_cadence_ms = gap if _cadence_ms <= 0.0 else lerpf(_cadence_ms, gap, 0.5)
+	else:
+		_cadence_ms = 0.0
+	_last_tap_ms = _started if tapped else 0
 	set_process(_tapping)
 	queue_redraw()
 
@@ -40,6 +49,8 @@ func show_progress(current: int, count: int, _target: int) -> void:
 func hold(current: int, count: int) -> void:
 	_ready_seen = false
 	_tapping = false
+	_last_tap_ms = 0
+	_cadence_ms = 0.0
 	set_process(false)
 	series = current
 	step = count
@@ -49,7 +60,7 @@ func _reduced() -> bool:
 	return DisplayServer.has_method("accessibility_should_reduce_animation") and int(DisplayServer.accessibility_should_reduce_animation()) > 0 # -1 means unsupported
 
 func _process(_delta: float) -> void:
-	if float(Time.get_ticks_msec() - _started) >= _tap_ms():
+	if float(Time.get_ticks_msec() - _started) >= _effective_tap_ms():
 		_tapping = false
 		set_process(false)
 	queue_redraw()
@@ -84,6 +95,11 @@ func _tap_ms() -> float:
 			return 400.0 if Early._prime(step) else 260.0
 	return TAP_MS
 
+# Mashing shortens each tap's animation so it lands before the next tap restarts it.
+func _effective_tap_ms() -> float:
+	var base := _tap_ms()
+	return clampf(_cadence_ms * 0.85, 85.0, base) if _cadence_ms > 0.0 else base
+
 func _area() -> Rect2:
 	var margin := maxf(6.0, float(cell))
 	return Rect2(margin, 4.0, size.x - 2.0 * margin, maxf(0.0, base_y - 7.0))
@@ -100,7 +116,7 @@ func _draw() -> void:
 	pitch = cell + 2
 	base_y = floori(size.y) - cell - 3
 	var t := _progress()
-	var e := 1.0 - pow(1.0 - clampf(t / _tap_ms(), 0.0, 1.0), 2.0)
+	var e := 1.0 - pow(1.0 - clampf(t / _effective_tap_ms(), 0.0, 1.0), 2.0)
 	_shape(series, step, step - 1 if _tapping else step, e)
 
 func _stack_width() -> int:
