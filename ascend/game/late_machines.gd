@@ -362,59 +362,66 @@ static func _or_draw(p, lit: Array, l: int, cx: float, cy: float, h: float, u: f
 			_or_draw(p, lit, l + 1, x, y, ch, u, al * kid)
 
 
-# ---------- 36 beeping beaver: a spiral of beeps; every tap the camera pulls back ----------
+# ---------- 36 beeping beaver: a head runs the tape and beeps at the end of each run ----------
+# Every tap the run is longer (alternating sides) and the beep rings at its tip
+# are wider and ring longer; earlier beeps stay as faint echo rings.
 
-static func _spi_ln(u: float) -> float:
-	var j: int = int(floor(u))
-	var s: float = 0.0
-	for k in range(mini(j, 40)):
-		s += log(1.6 + 0.08 * float(k))
-	if j > 40:
-		s += float(j - 40) * log(4.8)
-	return s + (u - float(j)) * log(1.6 + 0.08 * float(mini(j, 40)))
+const BP_ECHOES := 8
+const BP_RUN := 0.55
+
+
+static func _bp_tip(k: int) -> Vector2:
+	var run: float = 32.0 * (1.0 - pow(0.8, float(k + 1)))
+	return Vector2(CX + run * (1.0 if k % 2 == 0 else -1.0), CY)
+
+
+static func _bp_ring(p, at: Vector2, r: float, ink: Color) -> void:
+	const SEG := 28
+	for i in range(SEG):
+		var t0: float = TAU * float(i) / SEG
+		var t1: float = TAU * float(i + 1) / SEG
+		p.stroke(at + Vector2(cos(t0), sin(t0)) * r, at + Vector2(cos(t1), sin(t1)) * r, ink)
 
 
 static func _beeping(p, n: int, e: float) -> void:
-	const PER_TURN := 20
-	var umax: float = float(n) - 1.0 + e if n > 0 else 0.0
-	var rt: float = 33.0 * clampf(umax / 2.0, 0.0, 1.0)
-	var lmax: float = _spi_ln(umax)
-	var top: int = int(floor(umax * PER_TURN + 0.0001))
-	var drawn: Array = []
-	var cut: int = 0
-	for i in range(top, -1, -1):
-		var u: float = float(i) / float(PER_TURN)
-		var ratio: float = exp(_spi_ln(u) - lmax)
-		if ratio < 0.008:
-			cut = i + 1
-			break
-		drawn.append([u, ratio])
-	# turns that shrank into the middle remain as one dim point each
-	var folded: int = cut / PER_TURN
-	for i in range(mini(folded, 900)):
-		var r: float = 0.5 * sqrt(float(i) + 0.5)
-		var a: float = float(i) * 2.39996
-		p.dot(CX + cos(a) * r * 2.2, CY + sin(a) * r * 0.95, GRAY if i == folded - 1 else EDGE, 0.22)
-	for it in range(drawn.size() - 1, -1, -1):
-		var u: float = drawn[it][0]
-		var rr: float = rt * float(drawn[it][1])
-		var th: float = TAU * u + 0.6
-		var turns: float = umax - u
-		var ink: Color = _age(turns, GRAY).lerp(EDGE, clampf((turns - 3.0) / 3.0, 0.0, 1.0))
-		p.dot(CX + cos(th) * rr, CY + sin(th) * rr * 0.34, ink, clampf(0.03 * rr, 0.22, 1.0))
-	if drawn.size() > 0:
-		var tu: float = drawn[0][0]
-		var tth: float = TAU * tu + 0.6
-		var tip: Vector2 = Vector2(CX + cos(tth) * rt, CY + sin(tth) * rt * 0.34)
-		p.dot(tip.x, tip.y, GOLD.lerp(WHITE, 1.0 - e), 1.15)
-		if e < 0.999 and n > 0:
-			var rad: float = 0.8 + 3.2 * e
-			for k in range(10):
-				var t0: float = TAU * float(k) / 10.0
-				var t1: float = TAU * float(k + 1) / 10.0
-				p.stroke(tip + Vector2(cos(t0), sin(t0)) * rad, tip + Vector2(cos(t1), sin(t1)) * rad, Color(GOLD, 1.0 - e))
-
-
+	var k: int = n - 1
+	var run: float = smoothstep(0.0, 1.0, e / BP_RUN)
+	var ring: float = clampf((e - BP_RUN) / (1.0 - BP_RUN), 0.0, 1.0)
+	# tape: two rails with cell ticks; cells the head has crossed are inked
+	var reach: float = 0.0 if n <= 0 else absf(_bp_tip(maxi(k, 0)).x - CX)
+	p.stroke(Vector2(1.0, CY - 0.9), Vector2(71.0, CY - 0.9), GRAY)
+	p.stroke(Vector2(1.0, CY + 0.9), Vector2(71.0, CY + 0.9), GRAY)
+	for c in range(-17, 18):
+		var x: float = CX + float(c) * 2.0
+		p.stroke(Vector2(x, CY - 0.9), Vector2(x, CY + 0.9), EDGE)
+		if absf(x - CX) < reach - 1.0 and n > 1:
+			p.box(x - 0.7, CY - 0.5, 1.4, 1.0, Color(GRAY, 0.35))
+	# echoes of earlier beeps
+	for j in range(maxi(0, k - BP_ECHOES), k):
+		var age: float = float(k - j)
+		var at: Vector2 = _bp_tip(j)
+		var r: float = 3.0 + 1.1 * float(mini(j, 8))
+		_bp_ring(p, at, r, Color(GRAY.lerp(EDGE, clampf(age / 4.0, 0.0, 1.0)), 0.5 / age))
+	if n <= 0:
+		p.dot(CX, CY, GOLD, 1.0)
+		return
+	var from: Vector2 = _bp_tip(k - 1) if k > 0 else Vector2(CX, CY)
+	var tip: Vector2 = _bp_tip(k)
+	var head: Vector2 = Vector2(lerpf(CX, tip.x, run), CY)
+	if k > 0 and run < 1.0:
+		p.stroke(Vector2(lerpf(from.x, CX, run), CY), Vector2(CX, CY), Color(GRAY, 1.0 - run))
+	p.line(p.origin + Vector2(lerpf(CX, head.x, 0.35 * (1.0 - ring)), CY) * p.unit, p.origin + head * p.unit, Color(GOLD, 0.9 - 0.6 * ring), p.unit * 0.7)
+	p.dot(head.x, head.y, GOLD.lerp(WHITE, 1.0 - ring), 1.0)
+	if ring <= 0.0:
+		return
+	var rmax: float = 3.0 + 1.1 * float(mini(k, 8))
+	var hold: float = 1.0 + 0.35 * float(mini(k, 8))
+	for i in range(3):
+		var t: float = ring - float(i) * 0.18
+		if t <= 0.0:
+			continue
+		var fade: float = pow(1.0 - minf(t, 1.0), 1.0 / hold)
+		_bp_ring(p, tip, rmax * t, Color(GOLD, fade * (1.0 - 0.25 * float(i))))
 
 
 # ---------- 38 Rayo: a formula of strokes grows symbol by symbol; every variable arcs back to its quantifier ----------
