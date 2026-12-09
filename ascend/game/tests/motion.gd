@@ -30,6 +30,7 @@ func _initialize() -> void:
 	ok = ok and tower.series == 3 and not tower.is_processing()
 	tower.show_progress(0, 0, 3)
 	ok = ok and tower.step == 0 and not tower.is_processing()
+	ok = check_cadence() and ok
 	ok = check_four_grains() and ok
 	if ok:
 		print("Ascend: leap, immediate input, idle and reduced motion OK")
@@ -37,6 +38,35 @@ func _initialize() -> void:
 		push_error("Motion regression")
 	quit(0 if ok else 1)
 
+
+# Rapid consecutive taps compress the animation; a stage change or idle gap restores it.
+func check_cadence() -> bool:
+	var tower := TestTower.new()
+	root.add_child(tower)
+	tower.size = Vector2(640, 300)
+	tower.show_progress(1, 0, 20)
+	tower.show_progress(1, 1, 20)
+	var base := tower._tap_ms()
+	var ok := is_equal_approx(tower._effective_tap_ms(), base)
+	tower._last_tap_ms -= 200
+	tower._started = tower._last_tap_ms
+	tower.show_progress(1, 2, 20)
+	ok = ok and tower._effective_tap_ms() < base and tower._effective_tap_ms() >= 85.0
+	tower._last_tap_ms -= 700
+	tower.show_progress(1, 3, 20)
+	ok = ok and is_equal_approx(tower._effective_tap_ms(), base)
+	tower._last_tap_ms -= 100
+	tower.show_progress(1, 4, 20)
+	ok = ok and tower._effective_tap_ms() < base
+	tower.show_progress(3, 0, 38)
+	ok = ok and is_equal_approx(tower._effective_tap_ms(), tower._tap_ms())
+	tower.show_progress(3, 1, 38)
+	tower.hold(3, 1)
+	ok = ok and tower._cadence_ms == 0.0 and tower._tap_ms() == tower._effective_tap_ms()
+	tower.queue_free()
+	if not ok:
+		push_error("Tap cadence regression")
+	return ok
 
 # After the fourth grain drops, the center topples, both neighbors topple,
 # then the center topples once more. Every frame still contains four grains.

@@ -705,6 +705,17 @@ static func _sq_owner(sides: Array[int], i: int) -> int:
 static func _sq_unit(sides: Array[int], a: Rect2) -> float:
 	return clampf(minf(a.size.x * 0.94 / _sq_width(sides), a.size.y * 0.9 / sides[0]), 0.05, 14.0)
 
+static func _sq_rects(sides: Array[int], u: float, a: Rect2) -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	if sides.is_empty():
+		return rects
+	var x := a.get_center().x - _sq_width(sides) * u * 0.5
+	var bottom := a.get_center().y + sides[0] * u * 0.5
+	for side in sides:
+		rects.append(Rect2(x, bottom - side * u, side * u, side * u))
+		x += (side + 1) * u
+	return rects
+
 # Top-left of every block. Each square is filled in L-shaped shells, so a square that gets bigger keeps its old blocks put.
 static func _sq_points(sides: Array[int], u: float, a: Rect2) -> PackedVector2Array:
 	var points := PackedVector2Array()
@@ -731,12 +742,27 @@ static func squares(c: CanvasItem, now: int, before: int, e: float, a: Rect2) ->
 	if tapping:
 		u = lerpf(_sq_unit(previous_sides, a), u, e)
 	if u < 2.5 or blocks > 6000:
-		# Squares as solids once single blocks are only a few pixels.
-		var x := a.get_center().x - _sq_width(sides) * u * 0.5
-		var bottom := a.get_center().y + sides[0] * u * 0.5
-		for index in sides.size():
-			c.draw_rect(Rect2(x, bottom - sides[index] * u, sides[index] * u, sides[index] * u), DIM if index == 0 else INK)
-			x += (sides[index] + 1) * u
+		# Squares as solids once single blocks are only a few pixels. On a tap each square slides and resizes from its
+		# old packing, squares that change pulse white, merged ones fade out, and a sliver drops onto the last square.
+		var rects := _sq_rects(sides, u, a)
+		var old_rects := _sq_rects(previous_sides, u, a) if tapping else rects
+		for index in range(rects.size(), old_rects.size()):
+			c.draw_rect(old_rects[index], Color(INK, 1.0 - e))
+		for index in rects.size():
+			var r := rects[index]
+			var color := DIM if index == 0 else INK
+			if index < old_rects.size():
+				r = Rect2(old_rects[index].position.lerp(r.position, e), old_rects[index].size.lerp(r.size, e))
+				if previous_sides[index] != sides[index]:
+					color = color.lerp(WHITE, 0.7 * sin(PI * e))
+			else:
+				r = Rect2(r.position + r.size * (1.0 - e), r.size * e)
+				color = Color(color.lerp(WHITE, 0.7 * sin(PI * e)), e)
+			c.draw_rect(r, color)
+		if tapping and e < 1.0:
+			var last := rects[rects.size() - 1]
+			var sliver := maxf(2.0, u)
+			c.draw_rect(Rect2(last.end.x - sliver, last.position.y - sliver - (1.0 - e) * 6.0 * sliver, sliver, sliver), Color(WHITE, 1.0 - e))
 		return
 	var here := _sq_points(sides, u, a)
 	var there := _sq_points(previous_sides, u, a) if tapping else here
