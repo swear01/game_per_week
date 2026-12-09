@@ -115,7 +115,7 @@ static func _graham(p, n: int, phase: float, _machine: Dictionary) -> void:
 	var cx: float = v.get_center().x
 	var w: float = v.size.x
 	var y0: float = v.position.y + 3.0 - _graham_h(n, w) * (1.0 - burst)
-	var core: Vector2 = Vector2(cx, y0 + _graham_h(n, w) + _graham_h(n - 1, w) * 0.4)
+	var core: Vector2 = Vector2(cx, y0 + _graham_h(n, w) + _graham_h(n - 1, w) * 0.4) if n > 0 else Vector2.ZERO
 	var y: float = y0
 	for k: int in range(n, -1, -1):
 		if y > v.end.y:
