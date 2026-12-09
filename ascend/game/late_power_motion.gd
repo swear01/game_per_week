@@ -187,27 +187,83 @@ static func _pile(p, cx: float, base: float, h: float, m: int, r: float, t: int,
 # beyond the view. An arrow from the inner top to the outer top says "this value is that height"; each newly
 # reached outer storey rises into place.
 static func _tower_in_tower(p, n: int, e: float) -> void:
+	_chain(p, 20.0, 23.0, 0.55, n, e)
+	var inner_top := _top(23.0, 0.55, minf(maxf(0.0, n + e - 1.0), 24.0))
+	var from := Vector2(20.0 + SLAB_W * 0.55 * 0.5 + 2.0, inner_top)
+	if n >= 4:
+		if n == 4:
+			_outer_reached(p, 3, 1.0, 1.0 - e)
+		_outer_rising(p, n, e, from)
+		return
+	var tip := _outer_reached(p, n, e, 1.0)
+	# The tip rides the newest outer storey, on the same stagger as the storeys rise.
+	_arrow(p, from, Vector2(54.0 - SLAB_W * 0.5 - 2.0, _top(23.0, 1.0, tip - 1.0)), EDGE)
+
+
+# Taps 0..3: the outer tower stands 2, 4, 16, then 24 storeys (its tip already past resolving); returns how
+# many stand so far.
+static func _outer_reached(p, n: int, e: float, alpha: float) -> float:
 	var reach := [2, 4, 16, 24]
-	var before: int = reach[mini(maxi(n - 1, 0), 3)] if n > 0 else 0
-	var now: int = reach[mini(n, 3)]
+	var before: int = reach[n - 1] if n > 0 else 0
+	var now: int = reach[n]
 	var tip := float(before) # Storeys standing so far, counting a rising one by how far it has grown.
 	for j in range(now):
 		var born := 0 if j < 2 else 1 if j < 4 else 2 if j < 16 else 3
 		var grown := 1.0 if j < before else _span(e, 0.6 * (j - before) / (now - before), 0.6 * (j - before) / (now - before) + 0.4)
 		tip += grown if j >= before else 0.0
-		_storey(p, 54.0, 23.0, 1.0, j, Color(_ink(n, born, e), grown))
-	_chain(p, 20.0, 23.0, 0.55, n, e)
-	var inner_top := _top(23.0, 0.55, minf(maxf(0.0, n + e - 1.0), 24.0))
-	# The tip rides the newest outer storey, on the same stagger as the storeys rise.
-	var from := Vector2(20.0 + SLAB_W * 0.55 * 0.5 + 2.0, inner_top)
-	var to := Vector2(54.0 - SLAB_W * 0.5 - 2.0, _top(23.0, 1.0, tip - 1.0))
+		_storey(p, 54.0, 23.0, 1.0, j, Color(_ink(n, born, e), grown * alpha))
+	return tip
+
+
+# Tap 4 on: the outer tower is far taller than the view. Each tap the arrow fires an impulse into it and the
+# whole column streams upward: storeys at the foot press down into fine strata (one more per tap) while fresh
+# gold storeys surge up past the top edge, where the diagram fades them out.
+const OUTER_PITCH := 3.0
+const STRATA_CAP := 12
+
+static func _outer_rising(p, n: int, e: float, from: Vector2) -> void:
+	var top: float = (p.bounds.position.y - p.origin.y) / p.unit
+	var strata := mini(n - 3, STRATA_CAP)
+	var y := 23.0
+	for i in range(strata):
+		var fresh := i == strata - 1 and n - 3 <= STRATA_CAP
+		var h := 0.42 * (e if fresh else 1.0)
+		var ink := GRAY.lerp(EDGE, float(strata - 1 - i) / STRATA_CAP).lerp(WHITE, (1.0 - e) if fresh else 0.0)
+		p.box(54.0 - SLAB_W * 0.5, y - h, SLAB_W, h, ink)
+		y -= h + 0.18
+	var floor_y := y - 0.2
+	var per_tap := mini(1 + int(log(float(n - 2)) / log(2.0)), 4) # Storeys that stream past per tap.
+	var slide := fmod(e * per_tap, 1.0) * OUTER_PITCH
+	var pulse_y := lerpf(floor_y, top - 4.0, _span(e, 0.25, 1.0))
+	var pulsing := e < 1.0
+	for j in range(-1, 40):
+		var bottom := floor_y - j * OUTER_PITCH - slide
+		var cap := minf(bottom, floor_y) # The storey still emerging from the strata is cut at their top.
+		var tall := cap - (bottom - OUTER_PITCH * 0.8)
+		if tall <= 0.05:
+			continue
+		if bottom - OUTER_PITCH < top - OUTER_PITCH:
+			break
+		var rise := clampf((floor_y - bottom) / maxf(floor_y - top, 1.0), 0.0, 1.0)
+		var w := SLAB_W * lerpf(1.0, 0.55, rise)
+		var glow := clampf(1.0 - absf(bottom - OUTER_PITCH * 0.4 - pulse_y) / 3.0, 0.0, 1.0) if pulsing else 0.0
+		var ink := GRAY.lerp(GOLD, rise).lerp(WHITE, glow * 0.8)
+		_slab(p, 54.0, cap - tall * 0.5, w, tall, ink)
+	var to := Vector2(54.0 - SLAB_W * 0.5 - 2.0, maxf(top + 4.0, 3.0))
+	var flash := _bump(e, 0.0, 0.5) if pulsing else 0.0
+	_arrow(p, from, to, EDGE.lerp(GOLD, flash))
+	if pulsing and e < 0.35:
+		var at := from.lerp(to, _span(e, 0.0, 0.35))
+		p.disc(p.origin + at * p.unit, maxf(1.5, 0.7 * p.unit), WHITE)
+
+
+static func _arrow(p, from: Vector2, to: Vector2, ink: Color) -> void:
 	var dir := (to - from).normalized()
 	var head := 2.2
-	_line(p, from, to, EDGE)
-	_line(p, to, to - dir.rotated(0.5) * head, EDGE)
-	_line(p, to, to - dir.rotated(-0.5) * head, EDGE)
+	_line(p, from, to, ink)
+	_line(p, to, to - dir.rotated(0.5) * head, ink)
+	_line(p, to, to - dir.rotated(-0.5) * head, ink)
 
 
 static func _line(p, a: Vector2, b: Vector2, ink: Color) -> void:
-	p.canvas.draw_line(p.origin + a * p.unit, p.origin + b * p.unit, ink, maxf(1.0, 0.4 * p.unit), true)
-
+	p.line(p.origin + a * p.unit, p.origin + b * p.unit, ink, maxf(1.0, 0.4 * p.unit))
