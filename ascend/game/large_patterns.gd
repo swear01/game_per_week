@@ -253,30 +253,22 @@ static func _double_node(p: Diagram, r: Rect2, k: int, d: int, r1: int, r2: int,
 
 # π digits: a decimal microscope. Every tap zooms 10x into the cell holding π: that
 # cell widens to fill the next ruler, so each ruler is one more digit of precision.
-# The newest digits are read out below, newest in gold, older ones fading.
+# Below, a skyline of the newest digits: one bar per digit, its height the digit's value.
 const PI_ROWS := 5
 const PI_READOUT := 60
 
 static func _pi(p: Diagram, n: int, e: float) -> void:
 	var digits := Growth.PI_DIGITS
 	var known := digits.length()
-	var cv := p.canvas
 	var area := p.bounds
-	var font := ThemeDB.fallback_font
-	var fs := 14
-	var adv := maxf(font.get_string_size("0", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x, 1.0)
-	var line_h := float(fs) + 4.0
 	var w := area.size.x - 12.0
-	var per_row := maxi(int(w / adv), 4)
-	var shown := mini(n, PI_READOUT)
-	var text_rows := ceili(float(shown + 2) / per_row)
-	var text_h := text_rows * line_h + 4.0
+	var x0 := area.position.x + 6.0
+	var sky_h := clampf(area.size.y * 0.28, 10.0, 64.0)
 	# Rulers: the last PI_ROWS levels, newest at the bottom.
-	var rows := mini(n, PI_ROWS)
-	var ruler_h := maxf(area.size.y - text_h - 8.0, 20.0)
+	var ruler_h := maxf(area.size.y - sky_h - 14.0, 20.0)
 	var pitch := ruler_h / PI_ROWS
 	var bar := clampf(pitch * 0.4, 6.0, 24.0)
-	var x0 := area.position.x + 6.0
+	var cw := w / 10.0
 	var first := maxi(n - PI_ROWS - 1, 0)
 	for k in range(first, n):
 		var slot := float(k)
@@ -290,9 +282,7 @@ static func _pi(p: Diagram, n: int, e: float) -> void:
 		elif slot < 0.0:
 			alpha = 1.0 - e if n > PI_ROWS else 0.0
 		var ink := _age_ink(age)
-		ink.a = alpha
 		var hit := int(digits[(k + 1) % known])
-		var cw := w / 10.0
 		# wedge from the cell above into this full-width ruler
 		if k > first:
 			var up := int(digits[k % known])
@@ -301,28 +291,32 @@ static func _pi(p: Diagram, n: int, e: float) -> void:
 			var r := lerpf(x0 + (up + 1) * cw, x0 + w, e if k == n - 1 else 1.0)
 			var fading := 1.0 - e if (k - 1 == first and n > PI_ROWS) else 1.0
 			var wedge := Color(GRAY, 0.35 * minf(alpha, fading))
-			cv.draw_line(Vector2(x0 + up * cw, top_y), Vector2(l, y), wedge, 1.0, true)
-			cv.draw_line(Vector2(x0 + (up + 1) * cw, top_y), Vector2(r, y), wedge, 1.0, true)
-		cv.draw_rect(Rect2(x0 + hit * cw, y, cw, bar), Color(GOLD if k == n - 1 else ink, 0.55 * alpha))
+			p.line(Vector2(x0 + up * cw, top_y), Vector2(l, y), wedge, 1.0)
+			p.line(Vector2(x0 + (up + 1) * cw, top_y), Vector2(r, y), wedge, 1.0)
+		p.shade(Rect2(x0 + hit * cw, y, cw, bar), Color(GOLD if k == n - 1 else ink, 0.55 * alpha))
 		for c in range(11):
-			cv.draw_line(Vector2(x0 + c * cw, y), Vector2(x0 + c * cw, y + bar), Color(ink, 0.8 * alpha), 1.0)
-		cv.draw_line(Vector2(x0, y + bar), Vector2(x0 + w, y + bar), Color(ink, 0.8 * alpha), 1.0)
-		if cw >= 14.0 and k == n - 1:
-			for c in range(10):
-				var lab := font.get_string_size(str(c), HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-				cv.draw_string(font, Vector2(x0 + (c + 0.5) * cw - lab * 0.5, y + bar * 0.5 + 4.0), str(c), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(WHITE if c == hit else GRAY, alpha))
-	# Readout: "3." then the last digits, wrapped; older digits fade.
-	var text := "3." if n <= PI_READOUT else "…"
-	var chars := PackedStringArray()
-	for ch in text:
-		chars.append(ch)
-	for i in range(n - shown + 1, n + 1):
-		chars.append(digits[i % known])
-	var ty := area.end.y - text_h + line_h - 4.0
-	for i in range(chars.size()):
-		var last := i == chars.size() - 1
-		var ink2 := Color(GOLD, e) if last else _age_ink(maxf(float(chars.size() - 1 - i), 1.0))
-		cv.draw_string(font, Vector2(x0 + (i % per_row) * adv, ty + (i / per_row) * line_h), chars[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink2)
+			p.line(Vector2(x0 + c * cw, y), Vector2(x0 + c * cw, y + bar), Color(ink, 0.8 * alpha), 1.0)
+		p.line(Vector2(x0, y + bar), Vector2(x0 + w, y + bar), Color(ink, 0.8 * alpha), 1.0)
+		# Midpoint tick: digit positions read at a glance without numerals.
+		p.line(Vector2(x0 + 5.0 * cw, y + bar), Vector2(x0 + 5.0 * cw, y + bar + bar * 0.35), Color(ink, 0.45 * alpha), 1.0)
+	# Skyline: the last PI_READOUT digits, newest at the right in gold, older ones fading.
+	var shown := mini(n, PI_READOUT)
+	var bw := w / PI_READOUT
+	var thin := maxf(1.0, bw * 0.55)
+	var base := area.end.y - 4.0
+	var scrolling := n > PI_READOUT
+	for i in range(n - shown + (0 if scrolling else 1), n + 1):
+		var x := x0 + float(i - (n - shown + 1)) * bw + ((1.0 - e) * bw if scrolling else 0.0)
+		var d := int(digits[i % known])
+		var ink := Color(GOLD, 1.0) if i == n else _age_ink(maxf(float(n - i), 1.0))
+		var grow := e if i == n else 1.0
+		if i == n - shown:
+			ink.a = 1.0 - e
+		if d == 0:
+			p.shade(Rect2(x, base - 1.5, thin, 1.5), Color(ink, ink.a * grow))
+		else:
+			var h := sky_h * float(d) / 9.0 * grow
+			p.shade(Rect2(x, base - h, thin, h), ink)
 
 
 # Factorial: a nested fan. The newest object can go in any of its slots, so the top
