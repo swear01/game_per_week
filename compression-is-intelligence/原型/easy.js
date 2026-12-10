@@ -1,6 +1,7 @@
 // 快速體驗：程式大部分寫好了，玩家只在一兩個空格裡打字，填進關鍵的部分。
 // 資料借正式題目（from）。dec 是畫面上的 decoder，enc 是看不到的 encoder；兩邊的 {k} 都換成第 k 格填的字。
-// 每一格：answer 是作者的答案，tries 是 tools/easy_check.py 拿來試的答案（算 stars 用），int 是只能填這個範圍的整數。
+// 每一格：answer 是作者的答案，tries 是 tools/easy_check.py 拿來試的答案（算 stars 用），int 是只能填這個範圍的整數；
+// options 是選擇題（下拉選單），選項也是 easy_check 要試的答案。
 const EASY = [
   { id:'e1-1', from:'1-1', name:'一切正常', en:'All Systems Normal', limit:1000000,
     hint:{ zh:'一筆資料裡，什麼在重複？最多重複幾次？\n字母有幾種可能？各要用幾個 bits 存？',
@@ -833,8 +834,8 @@ for d in data:
 ` },
 
   { id:'e2-5', from:'2-5', name:'每日回報', en:'Daily Reports', limit:3000000,
-    hint:{ zh:'每個字母出現的次數一樣多嗎？\n① 最少見的字母，碼會有多長？要幾個 bits 才寫得下這個長度？\n③ 一次讀一個碼，該用哪個函式庫？',
-           en:'Does every letter appear equally often?\n① How long does the rarest letter\'s code get? How many bits to write that length?\n③ Which library function reads one code?' },
+    hint:{ zh:'每個字母出現的次數一樣多嗎？\n① 最少見的字母，碼會有多長？要幾個 bits 才寫得下這個長度？\n② 一份回報最多幾個字？要幾個 bits 才存得下這個字數？\n③ 一次讀一個碼，該用哪個函式庫？',
+           en:'Does every letter appear equally often?\n① How long does the rarest letter\'s code get? How many bits to write that length?\n② How many symbols can one report hold? How many bits does that count need?\n③ Which library function reads one code?' },
     stars:[13717, 13553, 13387],
     blanks:[
       { answer:'4', int:[1, 8], tries:['3', '4', '5', '8', '12'] },

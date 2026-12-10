@@ -23,6 +23,8 @@ console.log(JSON.stringify(out));
 if node.returncode: sys.exit(node.stderr)   # easy.js 寫壞時看得到 node 的錯誤
 only = [a for a in sys.argv[1:] if not a.endswith('.js')]
 filled = [L for L in json.loads(node.stdout) if not only or L['from'] in only]
+missing = set(only) - {L['from'] for L in filled}
+if missing or not filled: sys.exit(f'no such level: {sorted(missing) or only}')
 
 bad = 0
 for L in filled:

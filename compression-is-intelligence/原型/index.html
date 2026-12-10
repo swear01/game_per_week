@@ -294,7 +294,7 @@ let easyReady = false;
 function easyLevels() {   // 快速體驗的題目借正式題目的資料
   if (!easyReady && typeof EASY !== 'undefined' && typeof LEVELS !== 'undefined') {
     const all = Object.values(LEVELS).flat();
-    for (const L of EASY) { const src = all.find(x => x.id === L.from); if (src) Object.assign(L, { sym:src.sym, cases:src.cases, challenge:src.challenge, ver:src.ver }); }
+    for (const L of EASY) { const src = all.find(x => x.id === L.from); if (src) Object.assign(L, { sym:src.sym, cases:src.cases, data:src.data, challenge:src.challenge, ver:src.ver }); }
     easyReady = true;
   }
   return easyReady ? EASY.filter(L => L.sym) : [];
