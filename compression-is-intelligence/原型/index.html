@@ -503,7 +503,7 @@ const doneText = ch => { const ls = levelsOf(ch); return `✓ ${ls.filter(done).
 function gateOf(ch) {   // 還沒開放時回傳說明文字
   const g = ch.need; if (!g) return null;
   const have = (LEVELS[g.chapter] || []).filter(L => !L.challenge && done(L)).length;
-  return have >= g.cleared ? null : t('needCh').replace('{n}', g.cleared).replace('{c}', (loc(CHAPTERS.find(c => c.id === g.chapter) ?? {}, 'num') ?? g.chapter).replace(/^第|章$|Chapter /g, '')).replace('{have}', have);
+  return have >= g.cleared ? null : t('needCh').replace('{n}', g.cleared).replace('{c}', String(loc(CHAPTERS.find(c => c.id === g.chapter) ?? {}, 'num') ?? g.chapter).replace(/^第|章$|Chapter /g, '')).replace('{have}', have);
 }
 function renderChapters() {
   const grid = $('chapterGrid'); grid.innerHTML = ''; let got = 0, all = 0;
@@ -578,7 +578,14 @@ let lv = null, tab = 'decoder', judge = null, measure = null, live = null, last 
 const isMulti = () => !!lv.cases;
 const STEP_LIMIT = 5_000_000;   // 和 engine.py 一樣：decode 全部筆數的合計；題目可以用 limit 另訂
 const caseData = k => isMulti() ? lv.cases[k] : lv.data;
-const slot = () => (save.levels[lv.id] ||= { encoder:lv.blanks ? '' : lv.enc ?? '', decoder:'', pack:'', best:null, ver:lv.ver });   // 有的題目先給好 encoder
+const slot = () => {   // 有的題目先給好 encoder
+  const s = (save.levels[lv.id] ||= { encoder:lv.blanks ? '' : lv.enc ?? '', decoder:'', pack:'', best:null, ver:lv.ver });
+  if (!lv.blanks && lv.enc && s.encGiven !== lv.enc) {   // 題目給的 encoder 改版了：玩家沒動過（或舊存檔沒記錄）就換成新版
+    if (s.encGiven === undefined || s.encoder === s.encGiven) s.encoder = lv.enc;
+    s.encGiven = lv.enc;
+  }
+  return s;
+};
 const symBits = () => Math.max(1, Math.ceil(Math.log2(lv.sym.length)));
 const rawBits = () => (isMulti() ? lv.cases.reduce((s, d) => s + d.length, 0) : lv.data.length) * symBits();
 
