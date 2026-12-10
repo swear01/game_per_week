@@ -617,9 +617,13 @@ function easyRender() {
     if (opts) box.append(...['', ...opts].map(v => new Option(v || MARK[k], v)));   // 點選格：從幾個寫好的選項裡挑
     box.value = s.fill[k]; box.placeholder = MARK[k]; box.spellcheck = false; box.autocomplete = 'off'; box.setAttribute('autocapitalize', 'off');
     box.setAttribute('aria-label', MARK[k]);
-    const fit = () => { if (!opts) box.size = Math.max(3, box.value.length + 1); };
-    fit();
-    box.oninput = () => { s.fill[k] = box.value; persist(); fit(); clearTimeout(easyTimer); easyTimer = setTimeout(easyRun, 500); };
+    const fit = b => { if (!opts) b.size = Math.max(3, b.value.length + 1); };
+    fit(box); box.dataset.k = k;
+    box.oninput = () => {   // 同一格在程式裡出現好幾次時，每一處一起變
+      s.fill[k] = box.value; persist();
+      for (const o of pre.querySelectorAll(`[data-k="${k}"]`)) { o.value = box.value; fit(o); }
+      clearTimeout(easyTimer); easyTimer = setTimeout(easyRun, 500);
+    };
     box.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(easyTimer); easyRun(); } };
     pre.append(box);
   });
