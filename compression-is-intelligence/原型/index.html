@@ -153,8 +153,8 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 #easy { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; }
 #easyHint { margin:0; padding:calc(14 * var(--u)) calc(14 * var(--u)) calc(10 * var(--u)); color:var(--dim); white-space:pre-line; border-bottom:1px solid var(--line); }
 #easyCode { flex:none; padding-top:calc(14 * var(--u)); white-space:pre; overflow:auto; }
-#easyCode input { font:inherit; color:var(--gold); background:#1a1916; border:0; border-bottom:1px solid var(--gold); padding:0 calc(4 * var(--u)); outline:none; }
-#easyCode input:focus { background:#26241e; }
+#easyCode input, #easyCode select { font:inherit; color:var(--gold); background:#1a1916; border:0; border-bottom:1px solid var(--gold); padding:0 calc(4 * var(--u)); outline:none; }
+#easyCode input:focus, #easyCode select:focus { background:#26241e; }
 #easyCode input::placeholder { color:var(--dim); }
 #pause { background:var(--bg); color:var(--fg); border:1px solid var(--line); padding:calc(24 * var(--u)); }
 #pause::backdrop { background:rgba(11,11,10,.75); }
@@ -284,7 +284,8 @@ const CHAPTERS = [
   { id:'4', num:'第四章', name:'望遠鏡', line:'', soon:true, en:{ num:'Chapter 4', name:'The Telescope' } },
   { id:'5', num:'第五章', name:'船上的聲音', line:'', soon:true, en:{ num:'Chapter 5', name:'Sounds of the Ship' } },
 ];
-// 快速體驗：五分鐘 demo 用，只從標題畫面進，不在章節列表裡、不算總星數
+// 快速體驗：從標題畫面進，章節全部開放，每題開的是填空版（easy.js）；星數和正式的分開算
+let quickMode = false;
 const QUICK = { id:'quick', name:'快速體驗', line:'程式寫好了，只差幾個空格。',
     intro:'程式已經寫好一大半，\n你只要填進最關鍵的那一小段。\n\n填對了，右邊的 bits 掉下去；\n填錯了，左邊標出哪裡不對。',
     en:{ name:'Quick Play', line:'The code is written. A few blanks are left.',
@@ -293,12 +294,13 @@ let easyReady = false;
 function easyLevels() {   // 快速體驗的題目借正式題目的資料
   if (!easyReady && typeof EASY !== 'undefined' && typeof LEVELS !== 'undefined') {
     const all = Object.values(LEVELS).flat();
-    for (const L of EASY) { const src = all.find(x => x.id === L.from); if (src) Object.assign(L, { sym:src.sym, cases:src.cases, challenge:false, ver:src.ver }); }
+    for (const L of EASY) { const src = all.find(x => x.id === L.from); if (src) Object.assign(L, { sym:src.sym, cases:src.cases, challenge:src.challenge, ver:src.ver }); }
     easyReady = true;
   }
   return easyReady ? EASY.filter(L => L.sym) : [];
 }
-const levelsOf = ch => ch === QUICK ? easyLevels() : (typeof LEVELS !== 'undefined' && LEVELS[ch.id]) || [];
+const realLevels = ch => (typeof LEVELS !== 'undefined' && LEVELS[ch.id]) || [];
+const levelsOf = ch => quickMode ? realLevels(ch).map(L => easyLevels().find(E => E.from === L.id)).filter(Boolean) : realLevels(ch);
 const $ = id => document.getElementById(id);
 const save = JSON.parse(localStorage.getItem('cii') || '{}');
 if (!save.levels) {   // 舊版存的是 {關卡: {...}}
@@ -408,7 +410,7 @@ const fmt = n => n == null ? '—' : n.toLocaleString('en-US');
 const starHTML = k => `<span class="stars">${'★'.repeat(k)}<i>${'☆'.repeat(3 - k)}</i></span>`;
 const starCount = (L, n) => n == null ? 0 : L.stars.reduce((k, t, i) => t != null && n <= t ? i + 1 : k, 0);   // 沒定的門檻跳過
 const bestOf = L => save.levels[L.id]?.best ?? null;
-const focusCode = () => lv?.blanks ? $('easyCode').querySelector('input') ?? $('run') : $('code');
+const focusCode = () => lv?.blanks ? $('easyCode').querySelector('input, select') ?? $('run') : $('code');
 const SCREENS = ['title', 'chapters', 'chapter', 'settings', 'about', 'game'];
 let current = 'title';
 function go(id) {
@@ -501,13 +503,15 @@ function chapterStars(ch) { const ls = levelsOf(ch); return [ls.reduce((s, L) =>
 const done = L => L.free ? bestOf(L) !== null : starCount(L, bestOf(L)) > 0;   // 第零章不計分：輸出對過就算過
 const doneText = ch => { const ls = levelsOf(ch); return `✓ ${ls.filter(done).length} / ${ls.length}`; };
 function gateOf(ch) {   // 還沒開放時回傳說明文字
-  const g = ch.need; if (!g) return null;
+  const g = ch.need; if (!g || quickMode) return null;
   const have = (LEVELS[g.chapter] || []).filter(L => !L.challenge && done(L)).length;
   return have >= g.cleared ? null : t('needCh').replace('{n}', g.cleared).replace('{c}', String(loc(CHAPTERS.find(c => c.id === g.chapter) ?? {}, 'num') ?? g.chapter).replace(/^第|章$|Chapter /g, '')).replace('{have}', have);
 }
 function renderChapters() {
   const grid = $('chapterGrid'); grid.innerHTML = ''; let got = 0, all = 0;
+  const h = $('chapters').querySelector('h2'); h.dataset.i = quickMode ? 'quick' : 'chapters'; h.textContent = t(h.dataset.i);
   for (const ch of CHAPTERS) {
+    if (quickMode && ch.free) continue;   // 第零章是程式教學，快速體驗不放
     const [s, n] = chapterStars(ch), gate = gateOf(ch); if (!ch.free) { got += s; all += n; }
     const b = document.createElement('button'); b.className = 'block';
     b.disabled = ch.soon || !levelsOf(ch).length || !!gate;
@@ -526,10 +530,8 @@ let chap = null;
 function openChapter(ch) {
   chap = ch;
   $('chapNum').textContent = [loc(ch, 'num'), loc(ch, 'name')].filter(Boolean).join('　');
-  const back = $('chapter').querySelector('.back'), q = ch === QUICK;
-  back.dataset.go = q ? 'title' : 'chapters'; back.dataset.i = q ? 'backTitle' : 'backChapters'; back.textContent = t(back.dataset.i);
   const [s, n] = chapterStars(ch); $('chapStars').innerHTML = ch.free ? doneText(ch) : `<span class="stars">★</span> ${s} / ${n}`;
-  $('chapIntro').textContent = loc(ch, 'intro') || '';
+  $('chapIntro').textContent = [loc(ch, 'intro'), quickMode && loc(QUICK, 'intro')].filter(Boolean).join('\n\n');
   const list = $('chapList'); list.innerHTML = '';
   const groups = [['', levelsOf(ch).filter(L => !L.challenge)], [t('challenge'), levelsOf(ch).filter(L => L.challenge)]];
   for (const [label, ls] of groups) {
@@ -597,7 +599,7 @@ function openLevel(L) {
   ltab = 'data'; go('game'); renderSym(); renderLeftTab(); renderCase(); renderEditor(); renderResult();
   const easy = !!L.blanks;
   $('easy').hidden = !easy; document.querySelector('.mid .tabs').hidden = easy; document.querySelector('.mid .editor').hidden = easy;
-  if (easy) { showGuide(false); easyRender(); easyRun(); $('easyCode').querySelector('input')?.focus(); return; }
+  if (easy) { showGuide(false); easyRender(); easyRun(); $('easyCode').querySelector('input, select')?.focus(); return; }
   if (L.guide && !slot().seen) { save.opts.guidePage = L.guide; slot().seen = true; showGuide(true); }   // 第零章第一次進來，翻到這題教的那一頁
   else showGuide(!save.opts.guideSeen);
   save.opts.guideSeen = true; persist();
@@ -611,10 +613,11 @@ function easyRender() {
   const pre = $('easyCode'); pre.textContent = '';
   lv.dec.trimEnd().split(/\{(\d)\}/).forEach((part, i) => {
     if (i % 2 === 0) { pre.append(part); return; }
-    const k = +part, box = document.createElement('input');
+    const k = +part, opts = lv.blanks[k].options, box = document.createElement(opts ? 'select' : 'input');
+    if (opts) box.append(...['', ...opts].map(v => new Option(v || MARK[k], v)));   // 點選格：從幾個寫好的選項裡挑
     box.value = s.fill[k]; box.placeholder = MARK[k]; box.spellcheck = false; box.autocomplete = 'off'; box.setAttribute('autocapitalize', 'off');
     box.setAttribute('aria-label', MARK[k]);
-    const fit = () => box.size = Math.max(3, box.value.length + 1);
+    const fit = () => { if (!opts) box.size = Math.max(3, box.value.length + 1); };
     fit();
     box.oninput = () => { s.fill[k] = box.value; persist(); fit(); clearTimeout(easyTimer); easyTimer = setTimeout(easyRun, 500); };
     box.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(easyTimer); easyRun(); } };
@@ -625,7 +628,7 @@ let easyTimer;
 function easyRun() {
   if (!lv?.blanks) return;
   const s = slot(), msg = $('msg');
-  const bad = lv.blanks.findIndex((b, k) => !s.fill[k].trim() || b.int && !(/^(0|[1-9]\d*)$/.test(s.fill[k].trim()) && +s.fill[k] >= b.int[0] && +s.fill[k] <= b.int[1]));
+  const bad = lv.blanks.findIndex((b, k) => !s.fill[k].trim() || b.options && !b.options.includes(s.fill[k]) || b.int && !(/^(0|[1-9]\d*)$/.test(s.fill[k].trim()) && +s.fill[k] >= b.int[0] && +s.fill[k] <= b.int[1]));
   if (bad >= 0) {   // 還沒填好就不判定
     last = null; live = null; renderResult();
     const b = lv.blanks[bad], zh = save.opts.lang === 'zh';
@@ -821,8 +824,8 @@ function run() {
 }
 
 document.querySelectorAll('.backLevel').forEach(b => b.onclick = () => openChapter(chap));
-$('start').onclick = () => go('chapters');
-$('quick').onclick = () => openChapter(QUICK);
+$('start').onclick = () => { quickMode = false; go('chapters'); };
+$('quick').onclick = () => { quickMode = true; go('chapters'); };
 $('code').addEventListener('input', () => { if (!$('code').readOnly) { slot()[tab] = $('code').value; persist(); renderGutter(); measureSoon(); } });
 $('code').addEventListener('scroll', syncScroll);
 $('code').addEventListener('keydown', e => {
@@ -845,7 +848,7 @@ document.addEventListener('keydown', e => {
   if (current === 'game' && !$('manual').hidden) showGuide(false);
   else if (current === 'game') { e.preventDefault(); $('pause').showModal(); }   // 不擋的話同一個 Esc 會馬上把它關掉
   else if (current === 'settings' && fromGame) backToGame();
-  else if (current === 'chapter') go(chap === QUICK ? 'title' : 'chapters');
+  else if (current === 'chapter') go('chapters');
   else if (current !== 'title') go('title');
 });
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; renderEditor(); });
