@@ -17,7 +17,7 @@ def adaptive(text, k):   # 每個字的碼長 log2((已讀總數 + k) / (這個�
     return bits
 
 bad = 0
-for L in (L for ch in json.loads(js).values() for L in ch):
+for L in (L for ch in json.loads(js).values() for L in ch if not L.get('free')):   # 第零章不計分，沒有星
     ts = L['cases'] if 'cases' in L else [L['data']]
     u = PROGRAM + math.ceil(sum(adaptive(t, len(L['sym'])) for t in ts))
     slow = sum(map(len, ts)) * 10 > L.get('limit', 5_000_000)
