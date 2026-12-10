@@ -87,7 +87,7 @@ button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
 section { border:1px solid var(--line); margin:-1px 0 0 -1px; min-height:0; display:flex; flex-direction:column; }
 section > h2 { margin:0; padding:calc(14 * var(--u)) calc(14 * var(--u)) calc(10 * var(--u)); font-size:calc(11 * var(--u)); font-weight:normal; letter-spacing:.12em; color:var(--dim); border-bottom:1px solid var(--line); }
 pre { margin:0; padding:calc(10 * var(--u)) calc(14 * var(--u)) calc(16 * var(--u)); white-space:pre-wrap; word-break:break-all; overflow:auto; flex:1; min-height:0; font:inherit; }
-.left { grid-area:left; } .mid { grid-area:mid; } .right { grid-area:right; }
+.left { grid-area:left; } .mid { grid-area:mid; } .right { grid-area:right; overflow-y:auto; }   /* 十筆的步數列在 720p 放不下，捲動而不是被 run 蓋住 */
 .head { grid-area:head; display:flex; align-items:center; border:1px solid var(--line); margin:-1px 0 0 -1px; }
 .head > button { border-right:1px solid var(--line); }
 .head #lname { padding:calc(10 * var(--u)) calc(14 * var(--u)); flex:1; line-height:1.35; overflow-wrap:anywhere; }   /* 長題名換行，不截掉 */
@@ -287,9 +287,9 @@ const CHAPTERS = [
 // 快速體驗：從標題畫面進，章節全部開放，每題開的是填空版（easy.js）；星數和正式的分開算
 let quickMode = false;
 const QUICK = { id:'quick', name:'快速體驗', line:'程式寫好了，只差幾個空格。',
-    intro:'程式已經寫好一大半，\n你只要填進最關鍵的那一小段。\n\n填對了，右邊的 bits 掉下去；\n填錯了，左邊標出哪裡不對。',
+    intro:'程式已經寫好一大半，\n你只要填進最關鍵的那幾格。\n\n填對了，右邊的 bits 掉下去；\n填錯了，左邊標出哪裡不對。',
     en:{ name:'Quick Play', line:'The code is written. A few blanks are left.',
-      intro:'Most of the program is already written.\nYou fill in the one piece that matters.\n\nGet it right and the bits on the right drop;\nget it wrong and the left side shows where it breaks.' } };
+      intro:'Most of the program is already written.\nYou fill in the few pieces that matter.\n\nGet it right and the bits on the right drop;\nget it wrong and the left side shows where it breaks.' } };
 let easyReady = false;
 function easyLevels() {   // 快速體驗的題目借正式題目的資料
   if (!easyReady && typeof EASY !== 'undefined' && typeof LEVELS !== 'undefined') {
