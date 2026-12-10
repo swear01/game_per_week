@@ -145,6 +145,13 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 #msg { flex:1; padding:12px 14px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 #msg.bad { color:var(--bad); } #msg.good { color:var(--gold); }
 .bar button { border-left:1px solid var(--line); padding:12px 24px; }
+/* 快速體驗：挑選項，不用打字 */
+#easy { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; }
+#easyHint { margin:0; padding:14px 14px 10px; color:var(--dim); white-space:pre-line; border-bottom:1px solid var(--line); }
+#easyCode { flex:none; padding-top:14px; white-space:pre; overflow:auto; }
+#easyCode input { font:inherit; color:var(--gold); background:#1a1916; border:0; border-bottom:1px solid var(--gold); padding:0 4px; outline:none; }
+#easyCode input:focus { background:#26241e; }
+#easyCode input::placeholder { color:var(--dim); }
 #pause { background:var(--bg); color:var(--fg); border:1px solid var(--line); padding:24px; }
 #pause::backdrop { background:rgba(11,11,10,.75); }
 #pause nav { display:grid; gap:2px; min-width:200px; }
@@ -159,6 +166,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
     <h1>COMPRESSION IS INTELLIGENCE</h1>
     <nav>
       <button id="start" data-i="start"></button>
+      <button id="quick" data-i="quick"></button>
       <button data-go="settings" data-i="settings"></button>
       <button data-go="about" data-i="about"></button>
     </nav>
@@ -215,6 +223,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
       <button role="tab" data-tab="decoder">decoder</button>
       <button role="tab" data-tab="pack">pack</button>
     </div>
+    <div id="easy" hidden><p id="easyHint"></p><pre id="easyCode"></pre></div>
     <div class="editor">
       <div class="gutter" id="gutter"></div>
       <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" data-ia="code"></textarea>
@@ -249,11 +258,15 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
   <button id="pTitle" data-i="backToTitle"></button>
 </nav></dialog>
 
-<script>for (const f of ["levels.js", "guide.js"]) document.write(`<script src="${f}?${Date.now()}"><\/script>`)</script>   <!-- 不吃快取，改題目後重新整理就是新的 -->
+<script>for (const f of ["levels.js", "guide.js", "easy.js"]) document.write(`<script src="${f}?${Date.now()}"><\/script>`)</script>   <!-- 不吃快取，改題目後重新整理就是新的 -->
 <script src="https://cdn.jsdelivr.net/pyodide/v0.27.2/full/pyodide.js"></script>
 <script>
 // ---------- 章節與設定 ----------
 const CHAPTERS = [
+  { id:'0', num:'序章', name:'快速體驗', line:'程式寫好了，只差幾個空格。',
+    intro:'程式已經寫好一大半，\n你只要填進最關鍵的那一小段。\n\n填對了，右邊的 bits 掉下去；\n填錯了，左邊標出哪裡不對。',
+    en:{ num:'Prologue', name:'Quick Play', line:'The code is written. A few blanks are left.',
+      intro:'Most of the program is already written.\nYou fill in the one piece that matters.\n\nGet it right and the bits on the right drop;\nget it wrong and the left side shows where it breaks.' } },
   { id:'1', num:'第一章', name:'通訊艙', line:'每個 bit 都要從海底送上去。',
     intro:'研究潛艇燈籠魚號在海面下兩千公尺，\n一趟下去就是半年。\n對外只有一台聲波數據機，\n一秒送不了幾個字，每個 bit 都耗電。\n\n你是新來的通訊員。\n艇長說：送出去以前，先讀懂它。',
     en:{ num:'Chapter 1', name:'The Comms Room', line:'Every bit climbs two kilometres of sea.',
@@ -267,7 +280,16 @@ const CHAPTERS = [
   { id:'4', num:'第四章', name:'海底相機', line:'', soon:true, en:{ num:'Chapter 4', name:'The Seafloor Camera' } },
   { id:'5', num:'第五章', name:'水下麥克風', line:'', soon:true, en:{ num:'Chapter 5', name:'The Hydrophone' } },
 ];
-const levelsOf = ch => (typeof LEVELS !== 'undefined' && LEVELS[ch.id]) || [];
+let easyReady = false;
+function easyLevels() {   // 快速體驗的題目借正式題目的資料
+  if (!easyReady && typeof EASY !== 'undefined' && typeof LEVELS !== 'undefined') {
+    const all = Object.values(LEVELS).flat();
+    for (const L of EASY) { const src = all.find(x => x.id === L.from); if (src) Object.assign(L, { sym:src.sym, cases:src.cases, challenge:false }); }
+    easyReady = true;
+  }
+  return easyReady ? EASY.filter(L => L.sym) : [];
+}
+const levelsOf = ch => ch.id === '0' ? easyLevels() : (typeof LEVELS !== 'undefined' && LEVELS[ch.id]) || [];
 const $ = id => document.getElementById(id);
 const save = JSON.parse(localStorage.getItem('cii') || '{}');
 if (!save.levels) {   // 舊版存的是 {關卡: {...}}
@@ -280,7 +302,7 @@ for (const v of Object.values(save.levels)) if ('blob' in v) { v.pack ??= v.blob
 
 // ---------- 語言 ----------
 const STR = {
-  en: { start:'Start', settings:'Settings', about:'About', chapters:'Chapters', backTitle:'← Title', backChapters:'← Chapters',
+  en: { start:'Start', quick:'Quick play', settings:'Settings', about:'About', chapters:'Chapters', backTitle:'← Title', backChapters:'← Chapters',
     backGame:'← Level', backChapter:'Back to chapter', backToTitle:'Back to title', resume:'Resume',
     lang:'Language', fontSize:'Text size', anim:'Title animation', wipeLabel:'Erase all progress and code',
     wipe:'Erase', wiped:'Erased', cancel:'Cancel', wipeTitle:'Erase everything?',
@@ -298,7 +320,7 @@ All other text and data were made for this game.
 Python runs in the browser with Pyodide.
 
 Created by swear` },
-  zh: { start:'開始', settings:'設定', about:'關於', chapters:'章節', backTitle:'← 標題', backChapters:'← 章節',
+  zh: { start:'開始', quick:'快速體驗', settings:'設定', about:'關於', chapters:'章節', backTitle:'← 標題', backChapters:'← 章節',
     backGame:'← 題目', backChapter:'回到章節', backToTitle:'回到標題', resume:'繼續',
     lang:'語言', fontSize:'文字大小', anim:'標題動畫', wipeLabel:'清除所有進度與程式',
     wipe:'清除', wiped:'已清除', cancel:'取消', wipeTitle:'全部清除？',
@@ -352,7 +374,7 @@ const LEVEL_EN = {
 };
 const t = k => STR[save.opts.lang][k];
 const loc = (o, k) => (save.opts.lang === 'en' ? o.en?.[k] : undefined) ?? o[k];   // 章節文字
-const levelName = L => save.opts.lang === 'en' ? LEVEL_EN[L.id] ?? L.name : L.name;
+const levelName = L => save.opts.lang === 'en' ? L.en ?? LEVEL_EN[L.id] ?? L.name : L.name;
 function applyLang() {
   document.documentElement.lang = save.opts.lang === 'en' ? 'en' : 'zh-Hant';
   document.querySelectorAll('[data-i]').forEach(e => e.textContent = t(e.dataset.i));
@@ -364,6 +386,7 @@ const fmt = n => n == null ? '—' : n.toLocaleString('en-US');
 const starHTML = k => `<span class="stars">${'★'.repeat(k)}<i>${'☆'.repeat(3 - k)}</i></span>`;
 const starCount = (L, n) => n == null ? 0 : L.stars.reduce((k, t, i) => t != null && n <= t ? i + 1 : k, 0);   // 沒定的門檻跳過
 const bestOf = L => save.levels[L.id]?.best ?? null;
+const focusCode = () => lv?.blanks ? $('easyCode').querySelector('input') ?? $('run') : $('code');
 const SCREENS = ['title', 'chapters', 'chapter', 'settings', 'about', 'game'];
 let current = 'title';
 function go(id) {
@@ -371,7 +394,7 @@ function go(id) {
   if (id === 'title') anim.start(); else anim.stop();
   if (id === 'chapters') renderChapters();
   if (id === 'settings') renderSettings();
-  (id === 'game' ? $('code') : $(id).querySelector('.block:not(:disabled)') || $(id).querySelector('.back') || $('start')).focus();
+  (id === 'game' ? focusCode() : $(id).querySelector('.block:not(:disabled)') || $(id).querySelector('.back') || $('start')).focus();
 }
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
 
@@ -452,7 +475,7 @@ function chapterStars(ch) { const ls = levelsOf(ch); return [ls.reduce((s, L) =>
 function renderChapters() {
   const grid = $('chapterGrid'); grid.innerHTML = ''; let got = 0, all = 0;
   for (const ch of CHAPTERS) {
-    const [s, n] = chapterStars(ch); got += s; all += n;
+    const [s, n] = chapterStars(ch); if (ch.id !== '0') { got += s; all += n; }
     const b = document.createElement('button'); b.className = 'block';
     b.disabled = ch.soon || !levelsOf(ch).length;
     b.innerHTML = '<span class="num"></span><span class="name"></span><span class="line"></span><span class="prog"></span>';
@@ -521,11 +544,48 @@ const symBits = () => Math.max(1, Math.ceil(Math.log2(lv.sym.length)));
 const rawBits = () => (isMulti() ? lv.cases.reduce((s, d) => s + d.length, 0) : lv.data.length) * symBits();
 
 function openLevel(L) {
-  lv = L; last = null; live = null; tab = 'decoder'; caseIx = 0; measureNow();
+  clearTimeout(easyTimer); lv = L; last = null; live = null; tab = 'decoder'; caseIx = 0; measureNow();
   $('lname').textContent = levelName(L);
   ltab = 'data'; go('game'); renderSym(); renderLeftTab(); renderCase(); renderEditor(); renderResult();
+  const easy = !!L.blanks;
+  $('easy').hidden = !easy; document.querySelector('.mid .tabs').hidden = easy; document.querySelector('.mid .editor').hidden = easy;
+  if (easy) { showGuide(false); easyRender(); easyRun(); $('easyCode').querySelector('input')?.focus(); return; }
   showGuide(!save.opts.guideSeen); save.opts.guideSeen = true; persist();
   $('code').focus();
+}
+// 快速體驗：程式寫好一大半，空格是輸入框；填完就判定
+const MARK = '①②③④⑤';
+function easyRender() {
+  const s = slot(); s.fill = lv.blanks.map((_, k) => s.fill?.[k] ?? '');
+  $('easyHint').textContent = lv.hint[save.opts.lang];
+  const pre = $('easyCode'); pre.textContent = '';
+  lv.dec.trimEnd().split(/\{(\d)\}/).forEach((part, i) => {
+    if (i % 2 === 0) { pre.append(part); return; }
+    const k = +part, box = document.createElement('input');
+    box.value = s.fill[k]; box.placeholder = MARK[k]; box.spellcheck = false; box.autocomplete = 'off'; box.setAttribute('autocapitalize', 'off');
+    box.setAttribute('aria-label', MARK[k]);
+    const fit = () => box.size = Math.max(3, box.value.length + 1);
+    fit();
+    box.oninput = () => { s.fill[k] = box.value; persist(); fit(); clearTimeout(easyTimer); easyTimer = setTimeout(easyRun, 500); };
+    box.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(easyTimer); easyRun(); } };
+    pre.append(box);
+  });
+}
+let easyTimer;
+function easyRun() {
+  if (!lv?.blanks) return;
+  const s = slot(), msg = $('msg');
+  const bad = lv.blanks.findIndex((b, k) => !s.fill[k].trim() || b.int && !(/^(0|[1-9]\d*)$/.test(s.fill[k].trim()) && +s.fill[k] >= b.int[0] && +s.fill[k] <= b.int[1]));
+  if (bad >= 0) {   // 還沒填好就不判定
+    last = null; live = null; renderResult();
+    const b = lv.blanks[bad], zh = save.opts.lang === 'zh';
+    msg.textContent = b.int && s.fill[bad].trim()
+      ? (zh ? `${MARK[bad]} 要填 ${b.int[0]}–${b.int[1]} 的整數` : `${MARK[bad]} takes a whole number from ${b.int[0]} to ${b.int[1]}`)
+      : (zh ? `把 ${MARK[bad]} 填好` : `Fill in ${MARK[bad]}`);
+    return;
+  }
+  s.decoder = easyFill(lv, s.fill, 'dec'); s.encoder = easyFill(lv, s.fill, 'enc'); s.pack = ''; persist();
+  run();
 }
 const showSym = c => ({ ' ':'␣', '\n':'↵', '\t':'⇥' })[c] ?? c;
 function symRanges(sym) {   // 連續的一段寫成 A–Z，順序照編號
@@ -571,7 +631,7 @@ function renderGuide() {   // 每一頁都列在目錄；還沒解鎖的點進�
 }
 function showGuide(on) {
   $('manual').hidden = !on; $('game').classList.toggle('reading', on); $('guideBtn').setAttribute('aria-pressed', on);
-  if (on) renderGuide(); else $('code').focus();
+  if (on) renderGuide(); else focusCode().focus();
 }
 $('guideBtn').onclick = () => showGuide($('manual').hidden);
 let ltab = 'data';
@@ -711,6 +771,7 @@ function run() {
 
 document.querySelectorAll('.backLevel').forEach(b => b.onclick = () => openChapter(chap));
 $('start').onclick = () => go('chapters');
+$('quick').onclick = () => openChapter(CHAPTERS[0]);
 $('code').addEventListener('input', () => { if (!$('code').readOnly) { slot()[tab] = $('code').value; persist(); renderGutter(); measureSoon(); } });
 $('code').addEventListener('scroll', syncScroll);
 $('code').addEventListener('keydown', e => {
@@ -727,7 +788,7 @@ $('code').addEventListener('keydown', e => {
   }
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Tab' && current === 'game' && !e.shiftKey && !document.querySelector('dialog[open]')) { e.preventDefault(); showGuide($('manual').hidden); return; }
+  if (e.key === 'Tab' && current === 'game' && !e.shiftKey && !document.querySelector('dialog[open]') && !lv?.blanks) { e.preventDefault(); showGuide($('manual').hidden); return; }
   if (e.key !== 'Escape') return;
   if (document.querySelector('dialog[open]')) return;   // dialog 自己會關
   if (current === 'game' && !$('manual').hidden) showGuide(false);
@@ -737,13 +798,13 @@ document.addEventListener('keydown', e => {
   else if (current !== 'title') go('title');
 });
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; renderEditor(); });
-$('run').onclick = run;
+$('run').onclick = () => lv?.blanks ? easyRun() : run();   // 快速體驗要先把空格填進程式
 // Esc 在題目裡叫出暫停選單；從這裡進設定，返回時回到題目
 let fromGame = false;
 const leave = f => () => { $('pause').close(); f(); };
 $('resume').onclick = () => $('pause').close();
 const setBack = $('settings').querySelector('.back');
-const backToGame = () => { fromGame = false; setBack.textContent = t('backTitle'); go('game'); };
+const backToGame = () => { fromGame = false; setBack.textContent = t('backTitle'); $('lname').textContent = levelName(lv); if (lv.blanks) easyRender(); go('game'); };
 $('pSettings').onclick = leave(() => { fromGame = true; setBack.textContent = t('backGame'); go('settings'); });
 $('pChapter').onclick = leave(() => openChapter(chap));
 $('pTitle').onclick = leave(() => go('title'));
@@ -756,7 +817,7 @@ go('title');
     py.runPython(await (await fetch('engine.py', { cache:'no-cache' })).text());
     judge = py.globals.get('judge'); measure = py.globals.get('measure');
     $('run').disabled = false;
-    if (lv) { measureNow(); renderResult(); renderGutter(); }
+    if (lv?.blanks) easyRun(); else if (lv) { measureNow(); renderResult(); renderGutter(); }
   } catch (e) { $('msg').className = 'bad'; $('msg').textContent = e.message; }
 })();
 </script>
