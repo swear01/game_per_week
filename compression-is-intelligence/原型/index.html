@@ -42,7 +42,7 @@ button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
   border:1px solid var(--line); letter-spacing:normal; }
 .block .num { font-size:calc(11 * var(--u)); letter-spacing:.12em; color:var(--dim); }
 .block .name { font-size:calc(18 * var(--u)); letter-spacing:.06em; }
-.block .line { color:var(--dim); }
+.block .line { color:var(--dim); min-height:1.5em; }   /* 沒有副標題的章節也空出一行，同一排的進度才對齊 */
 .block .prog { margin-top:auto; color:var(--gold); font-variant-numeric:tabular-nums; }
 .block:disabled .name, .block:disabled .prog { color:var(--line); }
 
@@ -266,9 +266,9 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 <script>
 // ---------- 章節與設定 ----------
 const CHAPTERS = [
-  { id:'0', num:'第零章', name:'發射前', line:'先學會寫程式。', free:true,
+  { id:'0', num:'第零章', name:'發射前', line:'', free:true,
     intro:'發射場。\n一艘太空船在做最後的準備。\n\n你是來受訓的通訊員，\n幫基地把文件整理好送出去。\n\n在地上，線路不限量，\n這一章不算 bits。',
-    en:{ num:'Chapter 0', name:'Before Launch', line:'Learn to write the code first.',
+    en:{ num:'Chapter 0', name:'Before Launch',
       intro:'The launch site.\nA spacecraft is being readied.\n\nYou are a trainee comms officer,\nsending out the base\'s paperwork.\n\nOn the ground the line is unlimited,\nso this chapter counts no bits.' } },
   { id:'1', num:'第一章', name:'通訊艙', line:'每個 bit 都要送回地球。',
     intro:'鴻雁號。\n\n離地球兩億公里\n頻寬每秒 4,000 bits\n\n你是新來的通訊員。\n船長說：送出去以前，先讀懂它。',
