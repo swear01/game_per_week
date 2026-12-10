@@ -53,6 +53,7 @@ button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
 .list li button { width:100%; display:grid; grid-template-columns:3ch 1fr max-content 9ch; gap:calc(16 * var(--u)); align-items:center; text-align:left;
   border-bottom:1px solid var(--line); padding:calc(8 * var(--u)) calc(12 * var(--u)); letter-spacing:normal; }
 .list .n { color:var(--dim); }
+.list li button > .stars { min-height:1em; }   /* 沒有星的列（第零章）和有星的列一樣高 */
 .stars { color:var(--gold); font-size:calc(24 * var(--u)); line-height:1; letter-spacing:calc(2 * var(--u)); }
 #msg .stars { display:block; text-align:center; }
 .stars i { font-style:normal; color:var(--line); }
