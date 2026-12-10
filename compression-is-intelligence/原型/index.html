@@ -508,7 +508,7 @@ const done = L => L.free ? bestOf(L) !== null : starCount(L, bestOf(L)) > 0;   /
 const doneText = ch => { const ls = levelsOf(ch); return `✓ ${ls.filter(done).length} / ${ls.length}`; };
 function gateOf(ch) {   // 還沒開放時回傳說明文字
   const g = ch.need; if (!g) return null;
-  const have = (LEVELS[g.chapter] || []).filter(L => !L.challenge && done(L)).length;
+  const have = (LEVELS[g.chapter] || []).filter(L => !L.challenge && !L.draw && done(L)).length;   // 劇情題按一下就過，不算
   return have >= g.cleared ? null : t('needCh').replace('{n}', g.cleared).replace('{c}', String(loc(CHAPTERS.find(c => c.id === g.chapter) ?? {}, 'num') ?? g.chapter).replace(/^第|章$|Chapter /g, '')).replace('{have}', have);
 }
 function renderChapters() {
@@ -877,7 +877,7 @@ function run() {
     if (last.stage) tab = last.stage;
     if (last.case != null && isMulti()) { caseIx = last.case; renderCase(); }
     measureNow(); renderEditor(); renderResult();
-    if (lv.draw && last.ok) showDraw(true);
+    if (lv.draw) showDraw(last.ok);
   }, 0);
 }
 

@@ -80,8 +80,8 @@ for t in range(N):
     data.append(y // S)
 '''
 
-def blob():
-    (x0, y0), circles = coefficients()
+def blob(o, circles):
+    x0, y0 = o
     num = lambda v, n: [v >> i & 1 for i in range(n - 1, -1, -1)]
     bits = num(x0, 10) + num(y0, 10)
     for _, r, a in circles:
@@ -94,9 +94,9 @@ def encoder(text):   # 和 index.html 一樣：把 blob 的每個 bit 原樣寫�
 def build():   # 給 make_levels.py：轉成 levels.js 的格式
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '原型'))
     from engine import run_program
-    bits = blob()
-    out, _ = run_program(DECODER, bits, SYM)   # 題目的 data 就是地球的 decoder 解出來的點
     o, circles = coefficients()
+    bits = blob(o, circles)
+    out, _ = run_program(DECODER, bits, SYM)   # 題目的 data 就是地球的 decoder 解出來的點
     return {'id': '1-12', 'name': '地球的回信', 'en': 'A Reply from Earth', 'sym': SYM, 'data': ''.join(SYM[i] for i in out),
             'stars': [None, None, None], 'challenge': False, 'free': True,
             'draw': {'o': o, 'k': circles, 'zh': '一筆畫：火箭旁邊，一家三口站在看台上揮手',
@@ -112,5 +112,5 @@ if __name__ == '__main__':
     assert r['ok'], r.get('error')
     pts = [ord(c) - 0x4E00 for c in L['data']]
     off = [math.dist((pts[2 * t], pts[2 * t + 1]), (v.real, v.imag)) for t, v in enumerate(_resample(drawing(), N))]
-    assert len(pts) == 2 * N and sum(off) / N < 12, sum(off) / N   # 畫出來的線要貼著原圖
+    assert len(pts) == 2 * N and sum(off) / N < 12 and max(off) < 40, (sum(off) / N, max(off))   # 畫出來的線要貼著原圖
     print(f"program {r['program']} + pack {r['pack']} = {r['program'] + r['pack']} bits（原始座標 {len(pts) * 10}）  steps {r['steps']}  平均偏差 {sum(off) / N:.1f}  最大 {max(off):.0f}")
