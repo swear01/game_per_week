@@ -544,7 +544,7 @@ const symBits = () => Math.max(1, Math.ceil(Math.log2(lv.sym.length)));
 const rawBits = () => (isMulti() ? lv.cases.reduce((s, d) => s + d.length, 0) : lv.data.length) * symBits();
 
 function openLevel(L) {
-  lv = L; last = null; live = null; tab = 'decoder'; caseIx = 0; measureNow();
+  clearTimeout(easyTimer); lv = L; last = null; live = null; tab = 'decoder'; caseIx = 0; measureNow();
   $('lname').textContent = levelName(L);
   ltab = 'data'; go('game'); renderSym(); renderLeftTab(); renderCase(); renderEditor(); renderResult();
   const easy = !!L.blanks;
@@ -573,8 +573,9 @@ function easyRender() {
 }
 let easyTimer;
 function easyRun() {
+  if (!lv?.blanks) return;
   const s = slot(), msg = $('msg');
-  const bad = lv.blanks.findIndex((b, k) => !s.fill[k].trim() || b.int && !(/^\d+$/.test(s.fill[k].trim()) && +s.fill[k] >= b.int[0] && +s.fill[k] <= b.int[1]));
+  const bad = lv.blanks.findIndex((b, k) => !s.fill[k].trim() || b.int && !(/^(0|[1-9]\d*)$/.test(s.fill[k].trim()) && +s.fill[k] >= b.int[0] && +s.fill[k] <= b.int[1]));
   if (bad >= 0) {   // 還沒填好就不判定
     last = null; live = null; renderResult();
     const b = lv.blanks[bad], zh = save.opts.lang === 'zh';
@@ -797,7 +798,7 @@ document.addEventListener('keydown', e => {
   else if (current !== 'title') go('title');
 });
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; renderEditor(); });
-$('run').onclick = run;
+$('run').onclick = () => lv?.blanks ? easyRun() : run();   // 快速體驗要先把空格填進程式
 // Esc 在題目裡叫出暫停選單；從這裡進設定，返回時回到題目
 let fromGame = false;
 const leave = f => () => { $('pause').close(); f(); };
