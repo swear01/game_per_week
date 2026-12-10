@@ -1,0 +1,4 @@
+limit: 500000
+steps: [259132, 67282, 110217]
+totals: [21262, 11297, 8968]
+repriced lib: huffman(c,s) 274 version 1: 21680, 3: 8978 (loop) -- hand versions smaller (21262, 8968), kept. 2: read+copy 11297.

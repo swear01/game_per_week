@@ -1,0 +1,1 @@
+{"encoder": "", "decoder": "x = 0\nfor b in pack:\n    x += x + b\ndata = [x % 32] * (x // 32)\n", "blob": "\n111010100100000\n100000000000001\n10010110010000\n1111101000001010", "bits": true, "total": 182, "program": 122, "blobbits": 60, "steps": 232}

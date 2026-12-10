@@ -1,0 +1,5 @@
+limit: 200000
+steps: [21344, 29788, 53672]
+cases: signs BAR, TEA, INN, RENT in a 5x7 font (3x wide, 2x tall, 18 rows, 6-cell pitch); raw 8568
+1: 8-bit width, direct pack[] bit per cell (hand, no lib). 2: per-row RLE (units of 3), read(6) runs (lib read, 171 charged; ~equal to hand reader). 3: shared line = 7-glyph atlas (245 bits), 3 bits/letter, direct pack[] (no lib).
+totals 4512 / 4255 / 850 (read 164 repriced)

@@ -1,0 +1,7 @@
+limit: 750000
+steps: [95517, 181037, 65884]
+totals: [15927, 12922, 12761]
+raw: 86400
+Best of hand/lib: hand-written (no libs, loop to len(pack)) wins everywhere. 1: width field + fixed gaps; 2: Rice k per case (3-bit header), generic reader, per-dot loop; 3: Rice, fixed k=5 shared, direct pack reads, string multiply. 2/3 gap only ~1.2 pct: pack is 0.6 pct above entropy (12332), only decoder size can differ. Elias gamma on gaps tried as 2* but costs 17537 (worse than 1*).
+
+Lib retry (read164 rice128 gamma127 huffman274): only 1* uses lib read; 2/3* hand-written smaller (2-9 Huffman-letter 3* with huffman(c,s) = 8789 vs 8514).

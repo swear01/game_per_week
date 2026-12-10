@@ -1,0 +1,1 @@
+{"encoder": "", "decoder": "n = 0\nfor i in range(12):\n    n = n * 2 + pack[i]\nc = 0\nfor i in range(12, 17):\n    c = c * 2 + pack[i]\ndata = [c] * n\n", "blob": "\n00111010100100000\n00100000000000001\n00010010110010000\n01111101000001010", "bits": true, "total": 283, "program": 215, "blobbits": 68, "steps": 256}
