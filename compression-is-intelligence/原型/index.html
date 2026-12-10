@@ -578,10 +578,11 @@ let lv = null, tab = 'decoder', judge = null, measure = null, live = null, last 
 const isMulti = () => !!lv.cases;
 const STEP_LIMIT = 5_000_000;   // 和 engine.py 一樣：decode 全部筆數的合計；題目可以用 limit 另訂
 const caseData = k => isMulti() ? lv.cases[k] : lv.data;
+const OLD_ENC = { '0-7':'pack = []\nfor c in data:\n    for k in range(5):\n        pack.append((c >> (4 - k)) & 1)\n' };   // 沒記 encGiven 的舊存檔裡，題目當時給的 encoder
 const slot = () => {   // 有的題目先給好 encoder
-  const s = (save.levels[lv.id] ||= { encoder:lv.blanks ? '' : lv.enc ?? '', decoder:'', pack:'', best:null, ver:lv.ver });
-  if (!lv.blanks && lv.enc && s.encGiven !== lv.enc) {   // 題目給的 encoder 改版了：玩家沒動過（或舊存檔沒記錄）就換成新版
-    if (s.encGiven === undefined || s.encoder === s.encGiven) s.encoder = lv.enc;
+  const s = (save.levels[lv.id] ||= { encoder:lv.blanks ? '' : lv.enc ?? '', decoder:'', pack:'', best:null, ver:lv.ver, encGiven:lv.enc });
+  if (!lv.blanks && lv.enc && s.encGiven !== lv.enc) {   // 題目給的 encoder 改版了：玩家沒動過就換成新版，改過的不碰
+    if (s.encoder === (s.encGiven ?? OLD_ENC[lv.id])) s.encoder = lv.enc;
     s.encGiven = lv.enc;
   }
   return s;
