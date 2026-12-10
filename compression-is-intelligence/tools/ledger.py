@@ -1,3 +1,4 @@
+# 早期實驗：用的是改成 Python 子集之前的那台暫存器 VM（vm.py，已不存在），現在跑不起來，只留著當紀錄。
 import random, math, zlib, datetime
 from vm import run
 # ---- 產生虛構的記帳表 ----
