@@ -1,7 +1,7 @@
 # 拿 原型/easy.js 每一題 tries 的所有組合用 engine 判定，核對 stars：
 # 作者的答案要過關而且最小（3★），1★ 是 tries 裡最大的正確解。
 # 用法：python3 -I tools/easy_check.py（要有 node，用來讀 easy.js 和它的 easyFill）
-import sys, os, re, json, subprocess, itertools
+import sys, os, re, json, subprocess
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); PROTO = os.path.join(ROOT, '原型')
 sys.path.insert(0, PROTO); from engine import judge
 
@@ -10,7 +10,7 @@ js = re.sub(r"^  '(\d)':", r'  "\1":', js[js.index('{'):js.rindex('}') + 1], fla
 LV = {L['id']: L for ch in json.loads(js).values() for L in ch}
 
 # 由 node 把每一題 tries 的每一種組合填進範本，Python 這邊只判定；填法只有 easy.js 一份
-filled = json.loads(subprocess.run(['node', '-e', '''
+node = subprocess.run(['node', '-e', '''
 const fs = require('fs'); eval(fs.readFileSync(process.argv[1], 'utf8') + ';globalThis.EASY = EASY; globalThis.easyFill = easyFill');
 const out = EASY.map(L => {
   const combos = L.blanks.reduce((a, b) => a.flatMap(c => b.tries.map(t => [...c, t])), [[]]);
@@ -18,11 +18,13 @@ const out = EASY.map(L => {
     combos: combos.map(c => ({ fill:c, dec:easyFill(L, c, 'dec'), enc:easyFill(L, c, 'enc') })) };
 });
 console.log(JSON.stringify(out));
-''', os.path.join(PROTO, 'easy.js')], capture_output=True, text=True, check=True).stdout)
+''', os.path.join(PROTO, 'easy.js')], capture_output=True, text=True)
+if node.returncode: sys.exit(node.stderr)   # easy.js 寫壞時看得到 node 的錯誤
+filled = json.loads(node.stdout)
 
 bad = 0
 for L in filled:
-    src = LV[L['from']]; level = {'sym': src['sym'], 'limit': L['limit'], 'cases': src['cases']}
+    src = LV[L['from']]; level = {'sym': src['sym'], 'limit': L['limit'], **{k: src[k] for k in ('cases', 'data') if k in src}}
     totals, best = [], None
     for c in L['combos']:
         r = json.loads(judge(json.dumps(level), c['enc'], c['dec'], '', 'en'))

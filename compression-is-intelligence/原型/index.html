@@ -284,10 +284,10 @@ let easyReady = false;
 function easyLevels() {   // 快速體驗的題目借正式題目的資料
   if (!easyReady && typeof EASY !== 'undefined' && typeof LEVELS !== 'undefined') {
     const all = Object.values(LEVELS).flat();
-    for (const L of EASY) { const src = all.find(x => x.id === L.from); L.sym = src.sym; L.cases = src.cases; L.challenge = false; }
+    for (const L of EASY) { const src = all.find(x => x.id === L.from); if (src) Object.assign(L, { sym:src.sym, cases:src.cases, challenge:false }); }
     easyReady = true;
   }
-  return easyReady ? EASY : [];
+  return easyReady ? EASY.filter(L => L.sym) : [];
 }
 const levelsOf = ch => ch.id === '0' ? easyLevels() : (typeof LEVELS !== 'undefined' && LEVELS[ch.id]) || [];
 const $ = id => document.getElementById(id);
@@ -386,6 +386,7 @@ const fmt = n => n == null ? '—' : n.toLocaleString('en-US');
 const starHTML = k => `<span class="stars">${'★'.repeat(k)}<i>${'☆'.repeat(3 - k)}</i></span>`;
 const starCount = (L, n) => n == null ? 0 : L.stars.reduce((k, t, i) => t != null && n <= t ? i + 1 : k, 0);   // 沒定的門檻跳過
 const bestOf = L => save.levels[L.id]?.best ?? null;
+const focusCode = () => lv?.blanks ? $('easyCode').querySelector('input') ?? $('run') : $('code');
 const SCREENS = ['title', 'chapters', 'chapter', 'settings', 'about', 'game'];
 let current = 'title';
 function go(id) {
@@ -393,7 +394,7 @@ function go(id) {
   if (id === 'title') anim.start(); else anim.stop();
   if (id === 'chapters') renderChapters();
   if (id === 'settings') renderSettings();
-  (id === 'game' ? $('code') : $(id).querySelector('.block:not(:disabled)') || $(id).querySelector('.back') || $('start')).focus();
+  (id === 'game' ? focusCode() : $(id).querySelector('.block:not(:disabled)') || $(id).querySelector('.back') || $('start')).focus();
 }
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
 
@@ -474,7 +475,7 @@ function chapterStars(ch) { const ls = levelsOf(ch); return [ls.reduce((s, L) =>
 function renderChapters() {
   const grid = $('chapterGrid'); grid.innerHTML = ''; let got = 0, all = 0;
   for (const ch of CHAPTERS) {
-    const [s, n] = chapterStars(ch); got += s; all += n;
+    const [s, n] = chapterStars(ch); if (ch.id !== '0') { got += s; all += n; }
     const b = document.createElement('button'); b.className = 'block';
     b.disabled = ch.soon || !levelsOf(ch).length;
     b.innerHTML = '<span class="num"></span><span class="name"></span><span class="line"></span><span class="prog"></span>';
@@ -555,7 +556,7 @@ function openLevel(L) {
 // 快速體驗：程式寫好一大半，空格是輸入框；填完就判定
 const MARK = '①②③④⑤';
 function easyRender() {
-  const s = slot(); s.fill ||= lv.blanks.map(() => '');
+  const s = slot(); s.fill = lv.blanks.map((_, k) => s.fill?.[k] ?? '');
   $('easyHint').textContent = lv.hint[save.opts.lang];
   const pre = $('easyCode'); pre.textContent = '';
   lv.dec.trimEnd().split(/\{(\d)\}/).forEach((part, i) => {
@@ -629,7 +630,7 @@ function renderGuide() {   // 每一頁都列在目錄；還沒解鎖的點進�
 }
 function showGuide(on) {
   $('manual').hidden = !on; $('game').classList.toggle('reading', on); $('guideBtn').setAttribute('aria-pressed', on);
-  if (on) renderGuide(); else $('code').focus();
+  if (on) renderGuide(); else focusCode().focus();
 }
 $('guideBtn').onclick = () => showGuide($('manual').hidden);
 let ltab = 'data';
@@ -801,7 +802,7 @@ let fromGame = false;
 const leave = f => () => { $('pause').close(); f(); };
 $('resume').onclick = () => $('pause').close();
 const setBack = $('settings').querySelector('.back');
-const backToGame = () => { fromGame = false; setBack.textContent = t('backTitle'); go('game'); };
+const backToGame = () => { fromGame = false; setBack.textContent = t('backTitle'); $('lname').textContent = levelName(lv); if (lv.blanks) easyRender(); go('game'); };
 $('pSettings').onclick = leave(() => { fromGame = true; setBack.textContent = t('backGame'); go('settings'); });
 $('pChapter').onclick = leave(() => openChapter(chap));
 $('pTitle').onclick = leave(() => go('title'));
