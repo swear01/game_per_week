@@ -263,10 +263,6 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 <script>
 // ---------- 章節與設定 ----------
 const CHAPTERS = [
-  { id:'0', num:'序章', name:'快速體驗', line:'程式寫好了，只差幾個空格。',
-    intro:'程式已經寫好一大半，\n你只要填進最關鍵的那一小段。\n\n填對了，右邊的 bits 掉下去；\n填錯了，左邊標出哪裡不對。',
-    en:{ num:'Prologue', name:'Quick Play', line:'The code is written. A few blanks are left.',
-      intro:'Most of the program is already written.\nYou fill in the one piece that matters.\n\nGet it right and the bits on the right drop;\nget it wrong and the left side shows where it breaks.' } },
   { id:'1', num:'第一章', name:'通訊艙', line:'每個 bit 都要從海底送上去。',
     intro:'研究潛艇燈籠魚號在海面下兩千公尺，\n一趟下去就是半年。\n對外只有一台聲波數據機，\n一秒送不了幾個字，每個 bit 都耗電。\n\n你是新來的通訊員。\n艇長說：送出去以前，先讀懂它。',
     en:{ num:'Chapter 1', name:'The Comms Room', line:'Every bit climbs two kilometres of sea.',
@@ -280,6 +276,11 @@ const CHAPTERS = [
   { id:'4', num:'第四章', name:'海底相機', line:'', soon:true, en:{ num:'Chapter 4', name:'The Seafloor Camera' } },
   { id:'5', num:'第五章', name:'水下麥克風', line:'', soon:true, en:{ num:'Chapter 5', name:'The Hydrophone' } },
 ];
+// 快速體驗：五分鐘 demo 用，只從標題畫面進，不在章節列表裡、不算總星數
+const QUICK = { id:'quick', name:'快速體驗', line:'程式寫好了，只差幾個空格。',
+    intro:'程式已經寫好一大半，\n你只要填進最關鍵的那一小段。\n\n填對了，右邊的 bits 掉下去；\n填錯了，左邊標出哪裡不對。',
+    en:{ name:'Quick Play', line:'The code is written. A few blanks are left.',
+      intro:'Most of the program is already written.\nYou fill in the one piece that matters.\n\nGet it right and the bits on the right drop;\nget it wrong and the left side shows where it breaks.' } };
 let easyReady = false;
 function easyLevels() {   // 快速體驗的題目借正式題目的資料
   if (!easyReady && typeof EASY !== 'undefined' && typeof LEVELS !== 'undefined') {
@@ -289,7 +290,7 @@ function easyLevels() {   // 快速體驗的題目借正式題目的資料
   }
   return easyReady ? EASY.filter(L => L.sym) : [];
 }
-const levelsOf = ch => ch.id === '0' ? easyLevels() : (typeof LEVELS !== 'undefined' && LEVELS[ch.id]) || [];
+const levelsOf = ch => ch === QUICK ? easyLevels() : (typeof LEVELS !== 'undefined' && LEVELS[ch.id]) || [];
 const $ = id => document.getElementById(id);
 const save = JSON.parse(localStorage.getItem('cii') || '{}');
 if (!save.levels) {   // 舊版存的是 {關卡: {...}}
@@ -479,7 +480,7 @@ function chapterStars(ch) { const ls = levelsOf(ch); return [ls.reduce((s, L) =>
 function renderChapters() {
   const grid = $('chapterGrid'); grid.innerHTML = ''; let got = 0, all = 0;
   for (const ch of CHAPTERS) {
-    const [s, n] = chapterStars(ch); if (ch.id !== '0') { got += s; all += n; }
+    const [s, n] = chapterStars(ch); got += s; all += n;
     const b = document.createElement('button'); b.className = 'block';
     b.disabled = ch.soon || !levelsOf(ch).length;
     b.innerHTML = '<span class="num"></span><span class="name"></span><span class="line"></span><span class="prog"></span>';
@@ -493,7 +494,9 @@ function renderChapters() {
 let chap = null;
 function openChapter(ch) {
   chap = ch;
-  $('chapNum').textContent = `${loc(ch, 'num')}　${loc(ch, 'name')}`;
+  $('chapNum').textContent = [loc(ch, 'num'), loc(ch, 'name')].filter(Boolean).join('　');
+  const back = $('chapter').querySelector('.back'), q = ch === QUICK;
+  back.dataset.go = q ? 'title' : 'chapters'; back.dataset.i = q ? 'backTitle' : 'backChapters'; back.textContent = t(back.dataset.i);
   const [s, n] = chapterStars(ch); $('chapStars').innerHTML = `<span class="stars">★</span> ${s} / ${n}`;
   $('chapIntro').textContent = loc(ch, 'intro') || '';
   const list = $('chapList'); list.innerHTML = '';
@@ -775,7 +778,7 @@ function run() {
 
 document.querySelectorAll('.backLevel').forEach(b => b.onclick = () => openChapter(chap));
 $('start').onclick = () => go('chapters');
-$('quick').onclick = () => openChapter(CHAPTERS[0]);
+$('quick').onclick = () => openChapter(QUICK);
 $('code').addEventListener('input', () => { if (!$('code').readOnly) { slot()[tab] = $('code').value; persist(); renderGutter(); measureSoon(); } });
 $('code').addEventListener('scroll', syncScroll);
 $('code').addEventListener('keydown', e => {
@@ -798,7 +801,7 @@ document.addEventListener('keydown', e => {
   if (current === 'game' && !$('manual').hidden) showGuide(false);
   else if (current === 'game') { e.preventDefault(); $('pause').showModal(); }   // 不擋的話同一個 Esc 會馬上把它關掉
   else if (current === 'settings' && fromGame) backToGame();
-  else if (current === 'chapter') go('chapters');
+  else if (current === 'chapter') go(chap === QUICK ? 'title' : 'chapters');
   else if (current !== 'title') go('title');
 });
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; renderEditor(); });
