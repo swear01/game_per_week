@@ -1,6 +1,6 @@
 limit: 1000000
-steps: [109406, 254540, 197530]
-raw 18876. totals 16808 / 13618 / 12566 (libs: read, huffman). Count field per case (read(10)) since cursor is hidden.
-cases (English texts, 43-symbol alphabet): 1 night-shift notice (859); 2 how a message travels (761); 3 guide to the key (759); 4 coast weather bulletin (767).
-1 two-tier code: 16 common symbols 1+4 bits (shared table). 2 huffman(L) with plain 4-bit length per symbol. 3 BPE ~52 merges shared + huffman, tidier length table.
-priced libraries (read 171, huffman 697): 1 own reader (old), 2 read+huffman library, 3 own canonical decode, inline reads, no lib. totals 16954 / 14486 / 13231.
+steps: [102271, 209874, 187002]
+raw 17586. totals 15871 / 13387 / 12857 (libs: read, huffman). Count field per case (read(10)) since cursor is hidden.
+cases (English texts, 40-symbol alphabet): 4 cases, 730 / 757 / 733 / 711 chars; gzip -9 = 12992 bits.
+1 two-tier code: 16 common symbols 1+4 bits (shared table). 2 huffman(L) with plain 4-bit length per symbol. 3 BPE 35 shared merges (T=75) + hand-decoded canonical huffman, 4-bit lengths for all 75 symbols.
+priced libraries (read 171, huffman 697): 1 own reader (old), 2 read+huffman library, 3 own canonical decode, inline reads, no lib.

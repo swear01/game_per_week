@@ -1,12 +1,14 @@
 import random, datetime, heapq
 SYM = ['0', '1']
-ITEMS = [('Salary', 45000), ('Rent', 12000), ('Coffee', None), ('Lunch', None), ('Books', None), ('Bus', None)]
+# 信天翁號最後的封包：船員幫家裡記的帳（和 1-4 同一種），用船長為信天翁號寫的老派程式壓過。
+# 日期是鴻雁號發射前兩年（2024），信天翁號失聯前。
+ITEMS = [('Salary', 45000), ('Rent', 12000), ('Coffee', None), ('Snacks', None), ('Books', None), ('Soap', None)]
 RANGE = {2: (60, 150), 3: (90, 250), 4: (200, 900), 5: (15, 30)}
 SEEDS = [(4, 36), (7, 32), (11, 34)]
 
 def ledger(seed, nrows):
     r = random.Random(seed)
-    d = datetime.date(2026, 1, 1); bal = 50000; rows = []
+    d = datetime.date(2024, 1, 1); bal = 50000; rows = []
     for _ in range(nrows):
         d += datetime.timedelta(days=r.randrange(3))
         it = r.choices(range(6), weights=[1, 1, 6, 6, 2, 5])[0]

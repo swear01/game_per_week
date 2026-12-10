@@ -2,10 +2,10 @@
 // 資料借正式題目（from）。dec 是畫面上的 decoder，enc 是看不到的 encoder；兩邊的 {k} 都換成第 k 格填的字。
 // 每一格：answer 是作者的答案，tries 是 tools/easy_check.py 拿來試的答案（算 stars 用），int 是只能填這個範圍的整數。
 const EASY = [
-  { id:'e1', from:'1-1', name:'卡住的按鍵', en:'The Stuck Key', limit:1000000,
-    hint:{ zh:'按鍵卡住了，同一個字最多連打 2000 次。\n① 次數 n 要用幾個 bits 存？\n② 怎麼用 key 和 n 把資料還原？',
-           en:'A key got stuck and typed one letter up to 2000 times.\n① How many bits does the count n need?\n② How do you rebuild the data from key and n?' },
-    stars:[339, 321, 317],
+  { id:'e1', from:'1-1', name:'一切正常', en:'All Systems Normal', limit:1000000,
+    hint:{ zh:'十個子系統每秒回報一次，同一個字最多連續 2000 秒。\n① 秒數 n 要用幾個 bits 存？\n② 怎麼用 key 和 n 把資料還原？',
+           en:'Ten subsystems report once a second, the same letter for up to 2000 seconds.\n① How many bits does the count n need?\n② How do you rebuild the data from key and n?' },
+    stars:[465, 423, 413],
     blanks:[
       { answer:'11', int:[1, 32], tries:['10', '11', '12', '16'] },
       { answer:'[key] * n', tries:['[key] * n', '[key]', 'key * n'] },
@@ -25,10 +25,10 @@ for d in data:
     pack.append(p)
 ` },
 
-  { id:'e2', from:'1-2', name:'試打新鍵盤', en:'The New Keyboard', limit:1000000,
-    hint:{ zh:'有人在新鍵盤上把同一串字重打了好幾遍，最多 70 遍。\n① 遍數 t 要用幾個 bits 存？\n② 怎麼用 unit 和 t 把資料還原？',
-           en:'Someone typed the same run of keys over and over, up to 70 times.\n① How many bits does the count t need?\n② How do you rebuild the data from unit and t?' },
-    stars:[601, 567, 563],
+  { id:'e2', from:'1-2', name:'轉一圈看到的星星', en:'Stars in One Turn', limit:1000000,
+    hint:{ zh:'旋轉艙每轉一圈，感測器依序看到同一串星星，最多轉了 70 圈。\n① 圈數 t 要用幾個 bits 存？\n② 怎麼用 unit 和 t 把資料還原？',
+           en:'Each turn of the spinning cabin, the sensor sees the same row of stars, for up to 70 turns.\n① How many bits does the count t need?\n② How do you rebuild the data from unit and t?' },
+    stars:[611, 577, 573],
     blanks:[
       { answer:'7', int:[1, 32], tries:['6', '7', '8', '16'] },
       { answer:'unit * t', tries:['unit * t', 'unit', '[unit] * t'] },
@@ -60,9 +60,9 @@ for d in data:
     pack.append(p)
 ` },
 
-  { id:'e3', from:'1-3', name:'數學家的訊息', en:"A Mathematician's Message", limit:2000000,
-    hint:{ zh:'數學家寄來一長串數字，pack 裡只有「從哪裡開始」和「往後找幾個」。\n哪些數字要寫出來？',
-           en:'The mathematician sent a long list of numbers. The pack only says where to start and how far to look.\nWhich numbers get written out?' },
+  { id:'e3', from:'1-3', name:'校準訊號', en:'Calibration Signal', limit:2000000,
+    hint:{ zh:'校準訊號是一長串數字，pack 裡只有「從哪裡開始」和「往後找幾個」。\n哪些數字要寫出來？',
+           en:'The calibration signal is a long list of numbers. The pack only says where to start and how far to look.\nWhich numbers get written out?' },
     stars:[729, 729, 729],
     blanks:[
       { answer:'prime(n)', tries:['prime(n)', '1', 'n % 2'] },

@@ -1,0 +1,15 @@
+1-11 生日快樂  (raw = 6427 chars x 5 bits = 32135; gzip -9 of the 3 cases = 10944 bits)
+Suggested step limit: 250000 (slowest solution, the 1-star, is 61732 steps).
+
+1 star  total 10128 (program 861 + pack 9267), steps 61732
+  Decoder prints the fixed parts of each line ("20", "-", " ", " 歲生日快樂\n"); pack stores, per line, year-2000 (7 bits), month (4), day (5),
+  two name chars (5+5, symbol index), age (7), after a 9-bit line count. Works, but every line is spelled out; ends just under gzip.
+
+2 star  total 1390 (program 1158 + pack 232), steps 14859
+  Intended method: pack holds year count (6), first year (11), member count (2), then per member month (4), day (5), name chars (5+5), age (6).
+  Decoder: for each year, for each member, print the line; year = first+i, age = start+i. Written plainly (read() from the library, a two() digit helper, one append per piece).
+
+3 star  total 973 (program 739 + pack 234), steps 9065
+  Same nested-loop method, tighter: no read() at all; the encoder emits a list of 6-bit numbers and the decoder indexes pack directly.
+  Shared line holds the first year offset (27); each case holds year count then 5 numbers per member (len(pack) gives the member count, so no count field).
+  Digits are symbol indices (d+3), not strings; one `data += [...]` per line instead of many appends; "20" is fixed in the line template.

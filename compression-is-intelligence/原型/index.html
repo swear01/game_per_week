@@ -313,7 +313,7 @@ const STR = {
     aboutText:`Each level gives you some data. Write a decoder that rebuilds it. Your score is the decoder's size plus the pack it reads; smaller is better.
 
 <b>Data sources</b>
-SARS-CoV-2 genome sequences: NCBI GenBank
+Bacterial 16S rRNA gene sequences: NCBI GenBank
 English word list: Webster's Second International (1934, public domain)
 All other text and data were made for this game.
 
@@ -331,7 +331,7 @@ Created by swear` },
     aboutText:`每一題給一份資料。寫一支 decoder 把它還原出來；decoder 的大小加上它讀的 pack，越小越好。
 
 <b>資料來源</b>
-新冠病毒基因序列：NCBI GenBank
+細菌 16S rRNA 基因序列：NCBI GenBank
 英文單字表：Webster's Second International（1934，版權已過期）
 其餘文字與資料為本遊戲自製。
 
@@ -341,37 +341,38 @@ Python 由 Pyodide 在瀏覽器裡執行。
 Created by swear` },
 };
 const LEVEL_EN = {
-  '1-1':'The Stuck Key',
-  '1-2':'The New Keyboard',
-  '1-3':"A Mathematician's Message",
+  '1-1':'All Systems Normal',
+  '1-2':'Stars in One Turn',
+  '1-3':'Calibration Signal',
   '1-4':'Month-End Expenses',
-  '1-5':'The Seabed Survey Route',
+  '1-5':'The Asteroid Survey Route',
   '1-6':'Petri Dish Notebook',
-  '1-7':'Visitors at the Camera',
+  '1-7':'The Sky Survey Log',
   '1-8':'The Endless Download',
   '1-10':'A Signal from Nowhere',
+  '1-11':'Happy Birthday',
   '1-9':'The Recitation Contest',
   '2-1':'Static on Ten Channels',
   '2-2':'An Email Attachment',
-  '2-3':'Harbour Signs',
-  '2-4':'Fish Counts by Zone',
-  '2-5':'The Old Station Newsletter',
-  '2-6':'Type Foundry Notes',
-  '2-7':'A Day on the Seismograph',
-  '2-8':'How Long the Fish Stayed',
-  '2-9':'An Encyclopedia Index',
+  '2-3':'Signs from Home',
+  '2-4':'Asteroid Counts by Zone',
+  '2-5':'Daily Reports',
+  '2-6':'A Column for Schools',
+  '2-7':'The Seismometer on the Asteroid',
+  '2-8':'How Long Each Asteroid Stayed in View',
+  '2-9':'The Asteroid Photo Index',
   '2-10':"The Next Day's Downloads",
   '2-11':'Lesson 7 Handout',
   '2-12':"The Hero's Autosaves",
-  '2-13':'The Patent Wars',
+  '2-13':'Letters from the Albatross',
   '2-14':'Sensor Self-Tests',
-  '2-15':'A Day on the Acoustic Link',
+  '2-15':'A Day on the Link',
   '2-16':'Letter from a Pen Pal',
-  '2-17':'Ten Vent Microbe Samples',
-  '2-18':'The Whole Dictionary',
+  '2-17':'Ten Cabin Bacteria Samples',
+  '2-18':'Words Already Played',
   '2-19':'The Slanted Neon Sign',
-  '2-20':'The Everything Folder',
-  '2-21':'A File from the 1980s',
+  '2-20':"The Captain's Folder",
+  '2-21':"The Albatross's Last Packet",
 };
 const t = k => STR[save.opts.lang][k];
 const loc = (o, k) => (save.opts.lang === 'en' ? o.en?.[k] : undefined) ?? o[k];   // 章節文字

@@ -1,0 +1,5 @@
+2-21 (2024 ledger, old Unix pack bitstreams). Raw 6660+6049+6401 = 19110 bits; gzip of the bits as bytes = 625+644+686 bytes = 15640 bits.
+Limit 700000 steps.
+1* total 16804 = program 562 + pack 16242, steps 149019. Generic LZ77 over the raw bits: flag 0 + literal bit, or flag 1 + gamma(len-10) + 14-bit (dist-1). Greedy longest match.
+2* total 10916 = program 2081 + pack 8835, steps 229123. Decodes the header (128 presence bits + 4-bit lengths), LZ77 over bytes with huffman literals (flag, gamma(len-2), distance as gamma(d/43) for whole rows or 13 bits), then re-emits the pack format. Optimal-parse DP in the encoder.
+3* total 6141 = program 4004 + pack 2137, steps 161194. Shared line: 79 7-bit chars (header line + item names Salary/Rent/Coffee/Snacks/Books/Soap padded to 6) + 128 presence bits. Per case: 4-bit code lengths + 12-bit length + one mixed-radix number (days base 3, item base 21 split into weight ranges, amount offsets). Decoder rebuilds the ledger and re-encodes with the same code table. Date prefix 2024-; month formula unchanged (rows end 2024-02-10, Feb 29 never reached).

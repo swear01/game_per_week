@@ -1,0 +1,16 @@
+2-13 (4 personal letters, 51 symbols, 3075 chars; raw = 3075 x 6 = 18450 bits; gzip -9 sum over cases = 14816 bits)
+Steps: 1 = 180579, 2 = 184331, 3 = 187868 (limit 1,000,000)
+
+1 star  total 14591 = program 829 + pack 13762   (steps 180579)
+  Canonical Huffman over single characters. Symbol string S sorted by code length + count-per-length list in the decoder,
+  '\r' marks the end of each case. No sharing between cases. Barely under gzip.
+
+2 star  total 12310 = program 1342 + pack 10968  (steps 184331)
+  Shared pack line = the letter skeleton (greeting, "Ship report..." with its four labels, closing paragraph, signature),
+  Huffman-coded and ended with '\r'. Each case is decoded after it into the same buffer b, the preset is dropped from the output.
+  LZ77 with escape '\t' in the same Huffman alphabet: fixed 11-bit distance, 6-bit length (+4). Optimal parse.
+
+3 star  total 11227 = program 1432 + pack 9795   (steps 187868)
+  Same as 2 star, but the shared preset is a 368-char dictionary picked by greedy search (skeleton pieces plus phrases several
+  letters share: "the generator", "clear, slow as always.", "the sweet potatoes are taking over the", ...), and the length is
+  gamma-coded (+4, unary k then k bits) so short matches are cheap. Huffman table retuned for the escape/literal mix. Beats gzip by ~3600 bits.

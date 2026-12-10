@@ -63,10 +63,10 @@ def render(word, sx, sy, slant=0, pad=2):
 
 LV1, LV2 = [], []
 # ================= Chapter 1 =================
-LV1.append(lv('1-1', '卡住的按鍵', list('ABCDEFGHIJKLMNOPQRSTUVWXYZ'), data='A' * 937, stars=[136, 90, 63]))
-LV1.append(lv('1-2', '試打新鍵盤', list('ABCDEFGHIJKLMNOPQRSTUVWXYZ'), data='QWERTYUIOPASD' * 40, stars=[208, 160, 128]))
+LV1.append(lv('1-1', '一切正常', list('ABCDEFGHIJKLMNOPQRSTUVWXYZ'), data='A' * 937, stars=[136, 90, 63]))
+LV1.append(lv('1-2', '轉一圈看到的星星', list('ABCDEFGHIJKLMNOPQRSTUVWXYZ'), data='QWERTYUIOPASD' * 40, stars=[208, 160, 128]))
 pr = [n for n in range(2, 10001) if all(n % d for d in range(2, int(n ** .5) + 1))]
-LV1.append(lv('1-3', '數學家的訊息', list('0123456789') + [' '], data=' '.join(map(str, pr)), stars=[2000, 600, 413]))
+LV1.append(lv('1-3', '校準訊號', list('0123456789') + [' '], data=' '.join(map(str, pr)), stars=[2000, 600, 413]))
 LV1.append(text_lv('1-4', '月底記帳', LEDGER, stars=[gz(LEDGER), None, 4043]))
 # spiral
 n = 16; M = [[0] * n for _ in range(n)]; x = y = 0; dx, dy = 1, 0
@@ -76,7 +76,7 @@ for k in range(1, n * n + 1):
     if not (0 <= nx < n and 0 <= ny < n and M[ny][nx] == 0): dx, dy = -dy, dx; nx, ny = x + dx, y + dy
     x, y = nx, ny
 SPIRAL = ''.join(''.join('%4d' % v for v in row) + '\n' for row in M)
-LV1.append(text_lv('1-5', '海床探勘的路線', SPIRAL))
+LV1.append(text_lv('1-5', '小行星的探勘路線', SPIRAL))
 # life
 def lframes(cells, Wd, Ht, G):
     live = set(cells); o = []
@@ -100,7 +100,7 @@ P = [([ '.##', '##.', '.#.'], 24, 24, 40, None), (['......#.', '##......', '.#..
 LIFE = [lframes(lpat(r, ox if ox is not None else (Wd - len(r[0])) // 2, (Ht - len(r)) // 2), Wd, Ht, G) for r, Wd, Ht, G, ox in P]
 LV1.append(lv('1-6', '培養皿觀察簿', ['.', '#', '\n'], cases=LIFE, stars=[sum(gz(c) for c in LIFE), None, 2156], limit=15_000_000))
 SIGNUP = signup_ns['gen'](200)[0]
-LV1.append(text_lv('1-7', '鏡頭前的訪客', SIGNUP))
+LV1.append(text_lv('1-7', '巡天紀錄', SIGNUP))
 LOGBAR = logbar_ns['gen'](20)[0]
 LV1.append(text_lv('1-8', '等不完的下載', LOGBAR, stars=[gz(LOGBAR), None, 2916]))
 # pi
@@ -117,6 +117,7 @@ assert PI.startswith('3.14159265358979') and PI.endswith('216420198')
 MONKEY = open(f'{SP}/monkey.txt').read()   # secrets 產生一次後固定；沒有任何規則可找
 LV1.append(lv('1-10', '來路不明的訊號', list("abcdefghijklmnopqrstuvwxyz .,'!?"), data=MONKEY,
               stars=[gz(MONKEY), 6170, 6016], limit=200_000))   # 一星 = gzip（比原檔還大）；三星 = 原封不動
+LV1.append(lv('1-11', '生日快樂', ['\n'], data='\n'))   # 資料在 multi/1-11.py
 LV1.append(lv('1-9', '背誦大賽逐字稿', list('0123456789.'), data=PI, stars=[3600, 1500, 927], challenge=True))
 
 # ================= Chapter 2 =================
@@ -130,23 +131,23 @@ g64 = gz(B64)
 LV2.append(text_lv('2-2', '郵件附件', B64, stars=[g64, gz(LEDGER), 4043]))
 BAN = render('RUN LENGTH', 3, 2, slant=0, pad=3)
 BANNER = '\n'.join(['' + ' ' * 0 + ' ' * len(BAN[0])] * 2 + BAN + [' ' * len(BAN[0])] * 2) + '\n'
-LV2.append(text_lv('2-3', '港口的招牌', BANNER))
+LV2.append(text_lv('2-3', '家鄉的招牌', BANNER))
 r = random.Random(23)
 BENF = '\n'.join(str(int(10 ** r.uniform(2, 5))) for _ in range(500))
-LV2.append(text_lv('2-4', '各區的魚群數量', BENF))
-LV2.append(text_lv('2-5', '舊電報局內刊', HUFFMAN))
+LV2.append(text_lv('2-4', '各區的小行星數量', BENF))
+LV2.append(text_lv('2-5', '每日回報', HUFFMAN))
 ZH = open(W + '/第5題中文草稿.txt', encoding='utf-8').read().strip()
-LV2.append(text_lv('2-6', '鉛字鋪筆記', ZH))
+LV2.append(text_lv('2-6', '寫給學校的專欄', ZH))
 r = random.Random(61)
 SRV = ''.join('E' if r.random() < 0.02 else '.' for _ in range(86400))
-LV2.append(text_lv('2-7', '一天的地震紀錄', SRV))
+LV2.append(text_lv('2-7', '小行星上的地震儀', SRV))
 r = random.Random(71)
 def gam():
     k = 0
     while r.random() < 0.5 and k < 14: k += 1
     return r.randrange(2 ** k, 2 ** (k + 1))
 DW = ['\n'.join(str(gam()) for _ in range(m)) for m in (180, 260, 320, 220, 400)]
-LV2.append(lv('2-8', '魚在鏡頭前停留了幾秒', sorted_sym(*DW), cases=DW))
+LV2.append(lv('2-8', '小行星在視野裡停留了幾秒', sorted_sym(*DW), cases=DW))
 TERMS = """abacus,abstract,address,almanac,antenna,archive,ardour,arrow,atlas,audit,backlog,ballast,beacon,binder,bit,block,bobbin,bookmark,bridge,buffer,bulletin,cabinet,cable,cache,cadence,canvas,carbon,cartridge,catalogue,channel,chapter,checksum,cipher,circuit,clerk,clock,code,codebook,column,compass,counter,courier,cursor,dial,diary,dictionary,digit,dispatch,docket,drawer,dynamo,echo,edition,envelope,errata,exchange,fax,ferry,filament,filing,folio,footnote,frequency,fuse,gauge,gazette,glossary,graph,grid,harbour,header,hinge,index,ink,junction,keyboard,ledger,lever,lexicon,library,lighthouse,line,lookup,magnet,manifest,margin,memo,meter,microfilm,node,notation,octave,office,packet,page,parcel,pointer,postmark,pulse,quill,queue,receipt,register,relay,ribbon,roster,schedule,signal,spool,stamp,switchboard,tape,telegram,terminal,timetable,transcript,transmitter,tube,wire""".split(',')
 r = random.Random(81); IDX = []
 for t in sorted(TERMS):
@@ -156,7 +157,7 @@ for t in sorted(TERMS):
         if p > 480: break
         pg.append(p)
     IDX.append(t.capitalize() + ' ' + ', '.join(map(str, pg)))
-LV2.append(text_lv('2-9', '百科全書的索引', '\n'.join(IDX)))
+LV2.append(text_lv('2-9', '小行星的照片索引', '\n'.join(IDX)))
 # download log with real-ish distribution
 def gen2(N, seed=3):
     r = random.Random(seed); t = 9 * 3600 + 12 * 60 + 3; o = []
@@ -192,28 +193,28 @@ for i in range(120):
         if r.random() < .06 and len(st['items']) < 7: st['items'].append(ITEMS[len(st['items']) - 1])
     V.append(json.dumps(st, indent=2))
 LV2.append(text_lv('2-12', '勇者的自動存檔', '\n'.join(V) + '\n'))
-LV2.append(text_lv('2-13', '壓縮軟體的專利戰', GZIP))
+LV2.append(text_lv('2-13', '信天翁號寄給船長的信', GZIP))
 r = random.Random(131)
 LV2.append(text_lv('2-14', '感測器自我檢查', ''.join('F' if r.random() < .05 else 'P' for _ in range(8000))))
 r = random.Random(141)
 SEG = [(0, 7, [.80, .15, .04, .01]), (7, 12, [.05, .15, .40, .40]), (12, 19, [.02, .08, .20, .70]), (19, 24, [.45, .35, .15, .05])]
 TR = ''
 for a, b, w in SEG: TR += ''.join(r.choices('.-+#', weights=w)[0] for _ in range((b - a) * 360))
-LV2.append(text_lv('2-15', '聲波頻道的一天', TR))
+LV2.append(text_lv('2-15', '通訊線路的一天', TR))
 LV2.append(text_lv('2-16', '日本筆友的信', ROMAJI))
 # challenge A
 sp = json.load(open(SP + '/spike.json'))['samples']
 DNA = '\n'.join(sp[i][1] for i in [0, 1, 3, 5, 8, 11, 14, 15, 17, 20])
-LV2.append(text_lv('2-17', '十份熱泉細菌樣本', DNA, challenge=True))
+LV2.append(text_lv('2-17', '十份船上細菌樣本', DNA, challenge=True))
 # words.txt：macOS /usr/share/dict/words 的小寫單字，存一份才不受機器影響
 ws = [x for x in open(f'{SP}/words.txt').read().split('\n') if x.isalpha() and x.islower()]
 WORDS = '\n'.join(ws[::40][:2000])
-LV2.append(text_lv('2-18', '大字典的詞目', WORDS, challenge=True))
+LV2.append(text_lv('2-18', '用過的字', WORDS, challenge=True))
 ITAL = render('LETTER', 1, 2, slant=2, pad=1)
 ITALIC = '\n'.join(ITAL) + '\n'
 LV2.append(text_lv('2-19', '斜斜的霓虹燈', ITALIC, challenge=True))
 MIX = BANNER + '\n'.join(BENF.split('\n')[:120]) + '\n' + '\n\n'.join(HUFFMAN.split('\n\n')[:3]) + '\n' + '\n'.join(IDX[:30]) + '\n' + SRV[:1200] + '\n'
-LV2.append(text_lv('2-20', '什麼都有的資料夾', MIX, challenge=True))
+LV2.append(text_lv('2-20', '船長的資料夾', MIX, challenge=True))
 # challenge E: Unix pack style
 def pack(text):
     b = text.encode(); cnt = {}
@@ -234,7 +235,7 @@ def pack(text):
     return bits, len(cnt), max(depth.values())
 PK, nd, ml = pack(LEDGER)
 packgz = len(zlib.compress(int(PK.ljust((len(PK)+7)//8*8,'0'),2).to_bytes((len(PK)+7)//8,'big'),9))*8
-LV2.append(lv('2-21', '1980 年代的壓縮檔', ['0', '1'], data=PK, stars=[packgz, gz(LEDGER), 4500], challenge=True))
+LV2.append(lv('2-21', '信天翁號最後的封包', ['0', '1'], data=PK, stars=[packgz, gz(LEDGER), 4500], challenge=True))
 
 # ================= write =================
 # 多筆版本：multi/<id>.py 有 cases() 和 SYM 的話，換掉原本那一筆

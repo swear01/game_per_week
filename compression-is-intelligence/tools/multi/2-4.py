@@ -1,6 +1,6 @@
 import random
 SYM = ['\n'] + list('0123456789')
-SIZES = [140, 120, 100, 80, 60]   # villages
+SIZES = [140, 120, 100, 80, 60]   # 五個區，每一列是一塊天區裡數到的小行星數
 def _nums():
     out = []
     for k, n in enumerate(SIZES):
