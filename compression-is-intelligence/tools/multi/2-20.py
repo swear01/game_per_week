@@ -1,4 +1,6 @@
-# 2-20 船長的資料夾：船長這兩年自己整理的資料，交給調查小組。內容目前仍是前面幾題的資料混在一起。
+# 2-20 船長的資料夾：船長這兩年自己整理的信天翁號資料，交給調查小組。每一份都有封面（檔名的大字）、
+# 信天翁號每天送回的資料量、船長的筆記、信天翁號日誌的索引（關鍵字和出現在第幾天）、失聯前的線路紀錄（每秒一格，E 是收壞的一格）。
+# 五種資料各有各的壓法，這題教的是看出每一段是哪一種。
 import random
 F = {
  'R': ["####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"],
@@ -9,6 +11,10 @@ F = {
  'G': [".###.", "#...#", "#....", "#.###", "#...#", "#...#", ".###."],
  'T': ["#####"] + ["..#.."] * 6,
  'H': ["#...#"] * 3 + ["#####"] + ["#...#"] * 3,
+ 'O': [".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
+ 'A': [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
+ 'I': ["#####"] + ["..#.."] * 5 + ["#####"],
+ 'V': ["#...#"] * 4 + [".#.#.", ".#.#.", "..#.."],
 }
 def banner(word, sx=3, sy=2, pad=3):
     line = [''] * 7
@@ -22,16 +28,16 @@ def banner(word, sx=3, sy=2, pad=3):
     rows += [' ' * width] * sy
     return '\n'.join(rows) + '\n'
 PROSE = [
- "A folder is only a box, and what matters is what you can fit inside it. Every file in the box was written once, copied many times and opened rarely, so the same bytes sit on the disk again and again. A good archiver notices the repeats and keeps a single copy, together with a short note that says where else the copy belongs.",
- "Numbers behave differently from words. A list of file sizes has no phrases to repeat, but it has a shape: small files are common and huge files are rare, so most sizes have only three or four digits. Once you know the shape you can spend fewer bits on the likely sizes and more on the odd ones, and the average drops.",
- "Pictures made of a few flat colours are the easiest of all. A row of a sign is mostly empty, then a thick stroke, then empty again, and the next row is nearly the same as this one. Describing the strokes instead of the pixels turns thousands of characters into a few dozen numbers.",
- "An index at the back of a book lists each term with the pages where it appears. The terms are sorted, so neighbours share their first letters, and the page numbers only ever grow. Nobody needs the full number twice, only the step from one page to the next.",
- "A server log can be silent for hours. When something goes wrong a single letter appears, and then the silence returns. The cheapest way to store such a day is to count the quiet stretches between the events and to forget the quiet itself.",
- "Old tape drives could not seek, so programs were written to read the archive once from start to end. The decoder had to remember everything it needed in a few small tables, and the encoder had to arrange the data so that the tables were enough. That habit still shapes the tools we use today.",
+ 'The official report runs to four pages and says almost nothing. It lists the date of the last packet, the name of the antenna that was listening, and the words communications fault. I have read it more times than I can count. Everything in this folder is what the report left out: the small numbers, the letters, the gaps between the signals.',
+ 'For six years the Albatross sent home a little every day. On good days it was a long file of pictures and logs; on bad days only the status lines. If you plot the daily totals they look like noise, but they are not. Most days are small, a few are huge, and in the last months the huge days stop altogether.',
+ 'Tom wrote that the generator was making a strange noise. Two letters later he wrote that they restarted it by hand. Nobody on the ground asked him about it, because nobody on the ground saw those letters. They came to me, and I put them in a drawer, and I told myself it was nothing.',
+ 'The index is mine. I went through every log from its last 480 days and wrote down the days on which each word appears. Reactor appears more often toward the end. Headache appears for the first time on day 384. Turn appears on the last day of all.',
+ 'The link record from the final month is mostly dots. Each dot is a second in which the packet arrived whole. The errors are rare at first, then they come in clusters, and then the record simply ends. I wrote the program that made those packets. I would know its rhythm anywhere.',
+ 'I asked to command this ship so that I could keep listening. The board agreed because the ship was going the same way anyway. They think I am chasing a ghost. Perhaps I am. But a ghost does not repeat itself, and the noise on channel one does.',
 ]
-TERMS = """abacus,abstract,address,almanac,antenna,archive,ardour,arrow,atlas,audit,backlog,ballast,beacon,binder,bit,block,bobbin,bookmark,bridge,buffer,bulletin,cabinet,cable,cache,cadence,canvas,carbon,cartridge,catalogue,channel,chapter,checksum,cipher,circuit,clerk,clock,code,codebook,column,compass,counter,courier,cursor,dial,diary,dictionary,digit,dispatch,docket,drawer,dynamo,echo,edition,envelope,errata,exchange,fax,ferry,filament,filing,folio,footnote,frequency,fuse,gauge,gazette,glossary,graph,grid,harbour,header,hinge,index,ink,junction,keyboard,ledger,lever,lexicon,library,lighthouse,line,lookup,magnet,manifest,margin,memo,meter,microfilm,node,notation,octave,office,packet,page,parcel,pointer,postmark,pulse,quill,queue,receipt,register,relay,ribbon,roster,schedule,signal,spool,stamp,switchboard,tape,telegram,terminal,timetable,transcript,transmitter,tube,wire""".split(',')
+TERMS = """airlock,alarm,antenna,battery,birthday,blanket,bread,cable,captain,coffee,cold,dark,dinner,doctor,dream,engine,fan,filter,fuel,garden,generator,greenhouse,hatch,headache,heater,home,lamp,letter,lettuce,link,medicine,meeting,music,noise,orbit,oxygen,packet,panel,pepper,pump,radio,reactor,repair,shift,signal,sleep,solar,soup,spare,storm,sun,potato,telescope,tired,tofu,turn,valve,water,window,wrench""".split(',')
 # (word, seed, prose paragraphs, numbers, terms, sparse length)
-CFG = [('RUN', 31, [0, 1], 30, 10, 320), ('TEN', 32, [2, 3, 4], 30, 10, 320), ('HUT', 33, [5, 0], 30, 10, 320)]
+CFG = [('LOG', 31, [0, 1], 30, 10, 320), ('AIR', 32, [2, 3, 4], 30, 10, 320), ('NAV', 33, [5, 0], 30, 10, 320)]
 def parts():
     out = []
     for word, seed, ps, nn, nt, ns in CFG:
