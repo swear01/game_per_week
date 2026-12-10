@@ -20,11 +20,12 @@ button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
 /* 標題 */
 #title { position:relative; overflow:hidden; }
 #bg { position:absolute; inset:0; width:100%; height:100%; }
-#title .center { position:absolute; inset:0; display:grid; place-content:center; justify-items:center; gap:calc(40 * var(--u));
-  background:radial-gradient(ellipse 46% 40% at 50% 50%, rgba(11,11,10,.95) 0%, rgba(11,11,10,.9) 45%, rgba(11,11,10,.55) 75%, rgba(11,11,10,0) 100%); }
-#title h1 { margin:0; font-size:calc(28 * var(--u)); font-weight:normal; letter-spacing:.18em; text-align:center; }
-#title nav { display:grid; gap:calc(2 * var(--u)); min-width:calc(200 * var(--u)); }
-#title nav button { border:1px solid transparent; }
+#title .center { position:absolute; inset:0; display:grid; place-content:center; justify-items:center; gap:calc(56 * var(--u));
+  background:radial-gradient(ellipse 50% 46% at 50% 50%, rgba(11,11,10,.95) 0%, rgba(11,11,10,.9) 60%, rgba(11,11,10,.6) 85%, rgba(11,11,10,0) 100%); }
+#title h1 { margin:0; font-family:"Iowan Old Style", Georgia, "Songti TC", "Noto Serif CJK TC", "Noto Serif TC", PMingLiU, serif; font-size:calc(56 * var(--u)); font-weight:600; letter-spacing:.2em; text-indent:.2em; text-align:center; }   /* text-indent 補回字距在字尾多出的空白，才會真的置中 */
+:lang(en) #title h1 { font-size:calc(42 * var(--u)); letter-spacing:.08em; text-indent:.08em; }   /* 英文標題 28 字，寬度壓在 1280 的七成左右 */
+#title nav { display:grid; gap:calc(6 * var(--u)); min-width:calc(280 * var(--u)); }
+#title nav button { border:1px solid transparent; font-size:calc(var(--fs) * var(--k) * 1.5); font-weight:600; letter-spacing:.24em; text-indent:.24em; padding:calc(14 * var(--u)) calc(24 * var(--u)); }
 #title nav button:hover { border-color:var(--line); }
 
 /* 選單類的頁面 */
@@ -35,6 +36,7 @@ button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
 .back { border:1px solid var(--line); }
 
 /* 章節方塊 */
+#game.free .right > h2:nth-of-type(-n+2), #game.free .right > dl:nth-of-type(-n+2), #game.free #total, #game.free #bits { display:none; }
 #chapterGrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(calc(280 * var(--u)), 1fr)); gap:calc(16 * var(--u)); }
 .block { display:grid; align-content:start; gap:calc(10 * var(--u)); min-height:calc(180 * var(--u)); padding:calc(20 * var(--u)); text-align:left;
   border:1px solid var(--line); letter-spacing:normal; }
@@ -52,6 +54,7 @@ button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
 .list li button { width:100%; display:grid; grid-template-columns:3ch 1fr max-content 9ch; gap:calc(16 * var(--u)); align-items:center; text-align:left;
   border-bottom:1px solid var(--line); padding:calc(8 * var(--u)) calc(12 * var(--u)); letter-spacing:normal; }
 .list .n { color:var(--dim); }
+.list li button > .stars { min-height:1em; }   /* 沒有星的列（第零章）和有星的列一樣高 */
 .stars { color:var(--gold); font-size:calc(24 * var(--u)); line-height:1; letter-spacing:calc(2 * var(--u)); }
 #msg .stars { display:block; text-align:center; }
 .stars i { font-style:normal; color:var(--line); }
@@ -263,11 +266,15 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 <script>
 // ---------- 章節與設定 ----------
 const CHAPTERS = [
+  { id:'0', num:'第零章', name:'發射前', line:'先學會寫程式。', free:true,
+    intro:'發射場。\n一艘太空船在做最後的準備。\n\n你是來受訓的通訊員，\n幫基地把文件整理好送出去。\n\n在地上，線路不限量，\n這一章不算 bits。',
+    en:{ num:'Chapter 0', name:'Before Launch', line:'Learn to write the code first.',
+      intro:'The launch site.\nA spacecraft is being readied.\n\nYou are a trainee comms officer,\nsending out the base\'s paperwork.\n\nOn the ground the line is unlimited,\nso this chapter counts no bits.' } },
   { id:'1', num:'第一章', name:'通訊艙', line:'每個 bit 都要送回地球。',
-    intro:'載人太空船鴻雁號往外太陽系飛，\n沿路探測小行星和行星。\n跟地球之間只有一條很細的線路。\n\n離地球兩億公里\n頻寬每秒 4,000 bits\n陽光剩地球的四成\n\n你是新來的通訊員。\n船長說：送出去以前，先讀懂它。',
+    intro:'鴻雁號。\n\n離地球兩億公里\n頻寬每秒 4,000 bits\n\n你是新來的通訊員。\n船長說：送出去以前，先讀懂它。',
     en:{ num:'Chapter 1', name:'The Comms Room', line:'Every bit goes home to Earth.',
-      intro:'The crewed ship Hongyan is flying to the outer solar system,\nsurveying asteroids and planets on the way.\nIts only link to Earth is a thin one.\n\n200 million km from Earth\n4,000 bits a second\nSunlight at 40% of Earth\'s\n\nYou are the new comms officer.\nThe captain says: before you send it, understand it.' } },
-  { id:'2', num:'第二章', name:'航行日誌', line:'前人留下的方法。',
+      intro:'The Hongyan.\n\n200 million km from Earth\n4,000 bits a second\n\nYou are the new comms officer.\nThe captain says: before you send it, understand it.' } },
+  { id:'2', num:'第二章', name:'航行日誌', line:'前人留下的方法。', need:{ chapter:'1', cleared:8 },
     intro:'小行星帶。\n溫室的燈開始輪流開。\n\n離地球四億公里\n頻寬每秒 1,000 bits\n陽光剩地球的八分之一\n\n船長給你一疊舊筆記。\n地球上的人很早就遇過一樣的問題。',
     en:{ num:'Chapter 2', name:'The Old Logs', line:'Methods left behind.',
       intro:'The asteroid belt.\nThe greenhouse lamps now take turns.\n\n400 million km from Earth\n1,000 bits a second\nSunlight at one eighth of Earth\'s\n\nThe captain hands you a stack of old notes.\nPeople on Earth hit the same problems long ago.' } },
@@ -309,7 +316,7 @@ const STR = {
     wipe:'Erase', wiped:'Erased', cancel:'Cancel', wipeTitle:'Erase everything?',
     wipeBody:'Every star, every best score, and every encoder, decoder and pack you have written will be deleted. This cannot be undone.', small:'S', medium:'M', large:'L', on:'On', off:'Off',
     code:'Program', soon:'Coming soon', challenge:'Challenge',
-    correct:'Output correct', shared:'S', symbols:'symbols', needStars:'Unlocks at {n} ★. You have {have}.', needChapter:'Unlocks when every level of chapter {n} is cleared.', needLevel:'Unlocks when you clear “{n}”.', needClear:'Unlocks after {n} cleared levels. You have cleared {have}.',
+    correct:'Output correct', shared:'S', symbols:'symbols', needStars:'Unlocks at {n} ★. You have {have}.', needChapter:'Unlocks when every level of chapter {n} is cleared.', needLevel:'Unlocks when you clear “{n}”.', needClear:'Unlocks after {n} cleared levels. You have cleared {have}.', needCh:'Opens after {n} levels of chapter {c} ({have} so far)',
     aboutText:`Each level gives you some data. Write a decoder that rebuilds it. Your score is the decoder's size plus the pack it reads; smaller is better.
 
 <b>Data sources</b>
@@ -326,7 +333,7 @@ Created by swear` },
     wipe:'清除', wiped:'已清除', cancel:'取消', wipeTitle:'全部清除？',
     wipeBody:'所有星星、最佳紀錄，還有你寫過的每一份 encoder、decoder、pack 都會刪掉，無法復原。', small:'小', medium:'中', large:'大', on:'開', off:'關',
     code:'程式', soon:'製作中', challenge:'挑戰',
-    correct:'輸出正確', shared:'共', symbols:'個符號', needStars:'要 {n} 顆星才會打開，你現在有 {have} 顆。', needChapter:'第 {n} 章的題目全部過關就會打開。', needLevel:'過了「{n}」就會打開。', needClear:'要過 {n} 題才會打開，你現在過了 {have} 題。',
+    correct:'輸出正確', shared:'共', symbols:'個符號', needStars:'要 {n} 顆星才會打開，你現在有 {have} 顆。', needChapter:'第 {n} 章的題目全部過關就會打開。', needLevel:'過了「{n}」就會打開。', needClear:'要過 {n} 題才會打開，你現在過了 {have} 題。', needCh:'第{c}章過 {n} 題後打開（已過 {have} 題）',
     aboutText:`每一題給一份資料。寫一支 decoder 把它還原出來；decoder 的大小加上它讀的 pack，越小越好。
 
 <b>資料來源</b>
@@ -427,8 +434,8 @@ const CORPUS = [
   'ACGTTGCAAGGCTTACCGTAACGTTGCAAGGCTTACCGTA',
   'Every pattern you notice is a bit you never have to pay for.',
 ].join('\n') + '\n';
-let K = 1;   // 介面倍率：以 1440×860 為準，大螢幕整個介面一起放大（只放大不縮小）
-function fitUI() { K = Math.min(2, Math.max(1, Math.min(innerWidth / 1440, innerHeight / 860))); document.documentElement.style.setProperty('--k', K); }
+let K = 1;   // 介面倍率：以 16:9 的 1280×720 為準，大螢幕整個介面一起放大（只放大不縮小）
+function fitUI() { K = Math.min(2, Math.max(1, Math.min(innerWidth / 1280, innerHeight / 720))); document.documentElement.style.setProperty('--k', K); }
 fitUI(); addEventListener('resize', fitUI);
 const anim = (() => {
   const cv = $('bg'), g = cv.getContext('2d');
@@ -490,15 +497,25 @@ const anim = (() => {
 
 // ---------- 章節選單 ----------
 function chapterStars(ch) { const ls = levelsOf(ch); return [ls.reduce((s, L) => s + starCount(L, bestOf(L)), 0), ls.length * 3]; }
+const done = L => L.free ? bestOf(L) != null : starCount(L, bestOf(L)) > 0;   // 第零章不計分：輸出對過就算過
+const doneText = ch => { const ls = levelsOf(ch); return `✓ ${ls.filter(done).length} / ${ls.length}`; };
+function gateOf(ch) {   // 還沒開放時回傳說明文字
+  const g = ch.need; if (!g) return null;
+  const have = (LEVELS[g.chapter] || []).filter(L => !L.challenge && done(L)).length;
+  return have >= g.cleared ? null : t('needCh').replace('{n}', g.cleared).replace('{c}', loc(CHAPTERS.find(c => c.id === g.chapter), 'num').replace(/^第|章$|Chapter /g, '')).replace('{have}', have);
+}
 function renderChapters() {
   const grid = $('chapterGrid'); grid.innerHTML = ''; let got = 0, all = 0;
   for (const ch of CHAPTERS) {
-    const [s, n] = chapterStars(ch); got += s; all += n;
+    const [s, n] = chapterStars(ch), gate = gateOf(ch); if (!ch.free) { got += s; all += n; }
     const b = document.createElement('button'); b.className = 'block';
-    b.disabled = ch.soon || !levelsOf(ch).length;
+    b.disabled = ch.soon || !levelsOf(ch).length || !!gate;
     b.innerHTML = '<span class="num"></span><span class="name"></span><span class="line"></span><span class="prog"></span>';
     b.children[0].textContent = loc(ch, 'num'); b.children[1].textContent = loc(ch, 'name'); b.children[2].textContent = loc(ch, 'line') || '';
-    if (b.disabled) b.children[3].textContent = t('soon'); else b.children[3].innerHTML = `<span class="stars">★</span> ${s} / ${n}`;
+    if (ch.soon || !levelsOf(ch).length) b.children[3].textContent = t('soon');
+    else if (gate) b.children[3].textContent = gate;
+    else if (ch.free) b.children[3].textContent = doneText(ch);
+    else b.children[3].innerHTML = `<span class="stars">★</span> ${s} / ${n}`;
     b.onclick = () => openChapter(ch);
     grid.append(b);
   }
@@ -510,7 +527,7 @@ function openChapter(ch) {
   $('chapNum').textContent = [loc(ch, 'num'), loc(ch, 'name')].filter(Boolean).join('　');
   const back = $('chapter').querySelector('.back'), q = ch === QUICK;
   back.dataset.go = q ? 'title' : 'chapters'; back.dataset.i = q ? 'backTitle' : 'backChapters'; back.textContent = t(back.dataset.i);
-  const [s, n] = chapterStars(ch); $('chapStars').innerHTML = `<span class="stars">★</span> ${s} / ${n}`;
+  const [s, n] = chapterStars(ch); $('chapStars').innerHTML = ch.free ? doneText(ch) : `<span class="stars">★</span> ${s} / ${n}`;
   $('chapIntro').textContent = loc(ch, 'intro') || '';
   const list = $('chapList'); list.innerHTML = '';
   const groups = [['', levelsOf(ch).filter(L => !L.challenge)], [t('challenge'), levelsOf(ch).filter(L => L.challenge)]];
@@ -523,8 +540,8 @@ function openChapter(ch) {
       b.innerHTML = '<span class="n"></span><span></span><span class="stars"></span><span class="bits"></span>';
       b.children[0].textContent = label ? '' : i + 1;
       b.children[1].textContent = levelName(L);
-      b.children[2].innerHTML = starHTML(starCount(L, best));
-      b.children[3].textContent = best == null ? '' : fmt(best);
+      b.children[2].innerHTML = L.free ? (best == null ? '' : '✓') : starHTML(starCount(L, best));
+      b.children[3].textContent = best == null || L.free ? '' : fmt(best);
       b.onclick = () => openLevel(L);
       li.append(b); ol.append(li);
     });
@@ -559,18 +576,21 @@ let lv = null, tab = 'decoder', judge = null, measure = null, live = null, last 
 const isMulti = () => !!lv.cases;
 const STEP_LIMIT = 5_000_000;   // 和 engine.py 一樣：decode 全部筆數的合計；題目可以用 limit 另訂
 const caseData = k => isMulti() ? lv.cases[k] : lv.data;
-const slot = () => (save.levels[lv.id] ||= { encoder:'', decoder:'', pack:'', best:null, ver:lv.ver });
+const slot = () => (save.levels[lv.id] ||= { encoder:lv.enc ?? '', decoder:'', pack:'', best:null, ver:lv.ver });   // 有的題目先給好 encoder
 const symBits = () => Math.max(1, Math.ceil(Math.log2(lv.sym.length)));
 const rawBits = () => (isMulti() ? lv.cases.reduce((s, d) => s + d.length, 0) : lv.data.length) * symBits();
 
 function openLevel(L) {
   clearTimeout(easyTimer); lv = L; last = null; live = null; tab = 'decoder'; caseIx = 0; measureNow();
   $('lname').textContent = levelName(L);
+  $('game').classList.toggle('free', !!L.free);   // 第零章：不顯示大小和星
   ltab = 'data'; go('game'); renderSym(); renderLeftTab(); renderCase(); renderEditor(); renderResult();
   const easy = !!L.blanks;
   $('easy').hidden = !easy; document.querySelector('.mid .tabs').hidden = easy; document.querySelector('.mid .editor').hidden = easy;
   if (easy) { showGuide(false); easyRender(); easyRun(); $('easyCode').querySelector('input')?.focus(); return; }
-  showGuide(!save.opts.guideSeen); save.opts.guideSeen = true; persist();
+  if (L.guide && !slot().seen) { save.opts.guidePage = L.guide; slot().seen = true; showGuide(true); }   // 第零章第一次進來，翻到這題教的那一頁
+  else showGuide(!save.opts.guideSeen);
+  save.opts.guideSeen = true; persist();
   $('code').focus();
 }
 // 快速體驗：程式寫好一大半，空格是輸入框；填完就判定
@@ -770,7 +790,8 @@ function renderResult() {
   renderOutput();
   const msg = $('msg'); msg.className = ''; msg.textContent = '';
   if (!r) return;
-  if (r.ok) { const k = starCount(lv, total); msg.className = 'good'; if (k) msg.innerHTML = starHTML(k); else msg.textContent = t('correct'); }
+  if (r.ok && lv.free) { msg.className = 'good'; msg.textContent = (save.opts.lang === 'en' ? lv.outroEn : lv.outro) || t('correct'); }
+  else if (r.ok) { const k = starCount(lv, total); msg.className = 'good'; if (k) msg.innerHTML = starHTML(k); else msg.textContent = t('correct'); }
   else { msg.className = 'bad'; msg.textContent = (r.line ? `${r.line}: ` : '') + r.error; }
 }
 function run() {
