@@ -254,6 +254,9 @@ for fn in ('ch1', 'ch2a', 'ch2b'):
     for L in LV1 + LV2:
         if L['id'] in S: L['stars'] = S[L['id']]
         if L['id'] in lim: L['limit'] = LIMIT_FIX.get(L['id'], lim[L['id']])
+# 資料的指紋：資料換了，舊的最佳成績就不算數（index.html 比對 ver）
+import hashlib
+for L in LV1 + LV2: L['ver'] = hashlib.sha1(json.dumps([L['sym'], L.get('data'), L.get('cases')], ensure_ascii=False).encode()).hexdigest()[:8]
 def dump(L): return '    ' + json.dumps(L, ensure_ascii=False, separators=(',', ':'))
 for lst in (LV1, LV2):
     for L in lst:

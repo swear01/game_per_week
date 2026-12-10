@@ -285,7 +285,7 @@ let easyReady = false;
 function easyLevels() {   // 快速體驗的題目借正式題目的資料
   if (!easyReady && typeof EASY !== 'undefined' && typeof LEVELS !== 'undefined') {
     const all = Object.values(LEVELS).flat();
-    for (const L of EASY) { const src = all.find(x => x.id === L.from); if (src) Object.assign(L, { sym:src.sym, cases:src.cases, challenge:false }); }
+    for (const L of EASY) { const src = all.find(x => x.id === L.from); if (src) Object.assign(L, { sym:src.sym, cases:src.cases, challenge:false, ver:src.ver }); }
     easyReady = true;
   }
   return easyReady ? EASY.filter(L => L.sym) : [];
@@ -382,6 +382,20 @@ function applyLang() {
   document.querySelectorAll('[data-ia]').forEach(e => e.setAttribute('aria-label', t(e.dataset.ia)));
 }
 const persist = () => localStorage.setItem('cii', JSON.stringify(save));
+// 題目資料換過（ver 不同），舊的最佳成績就不算數，寫過的程式留著。
+// 還沒有 ver 的舊存檔：這幾題在改成太空船版時換過資料。
+{
+  const OLD = ['1-1', '1-2', '1-7', '1-11', '2-1', '2-5', '2-9', '2-13', '2-17', '2-20', '2-21'];
+  const all = Object.values(LEVELS).flat(), verOf = id => all.find(L => L.id === id)?.ver;
+  const ls = [...all.map(L => [L.id, L.ver]), ...EASY.map(E => [E.id, verOf(E.from), E.from])];
+  for (const [id, ver, from] of ls) {
+    const s = save.levels[id];
+    if (!s) continue;
+    if (s.ver ? s.ver !== ver : OLD.includes(from ?? id)) s.best = null;
+    s.ver = ver;
+  }
+  persist();
+}
 const fmt = n => n == null ? '—' : n.toLocaleString('en-US');
 const starHTML = k => `<span class="stars">${'★'.repeat(k)}<i>${'☆'.repeat(3 - k)}</i></span>`;
 const starCount = (L, n) => n == null ? 0 : L.stars.reduce((k, t, i) => t != null && n <= t ? i + 1 : k, 0);   // 沒定的門檻跳過
@@ -545,7 +559,7 @@ let lv = null, tab = 'decoder', judge = null, measure = null, live = null, last 
 const isMulti = () => !!lv.cases;
 const STEP_LIMIT = 5_000_000;   // 和 engine.py 一樣：decode 全部筆數的合計；題目可以用 limit 另訂
 const caseData = k => isMulti() ? lv.cases[k] : lv.data;
-const slot = () => (save.levels[lv.id] ||= { encoder:'', decoder:'', pack:'', best:null });
+const slot = () => (save.levels[lv.id] ||= { encoder:'', decoder:'', pack:'', best:null, ver:lv.ver });
 const symBits = () => Math.max(1, Math.ceil(Math.log2(lv.sym.length)));
 const rawBits = () => (isMulti() ? lv.cases.reduce((s, d) => s + d.length, 0) : lv.data.length) * symBits();
 
