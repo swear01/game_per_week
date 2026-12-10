@@ -11,7 +11,7 @@ def src_slice(fn, start, end, pre='import random, math, datetime\n'):
     ns = {}; exec(pre + t[a:b], ns); return ns
 
 ledger_ns = src_slice('ledger.py', 'r=random.Random(4)', '# ---- encoder', 'import random, math, datetime\n')
-signup_ns = src_slice('signup.py', 'ADJ=', "PROG='''")
+signup_ns = src_slice('signup.py', 'SPECIES=', "PROG='''")
 logbar_ns = src_slice('logbar.py', 'def gen', "PROG='''")
 LEDGER = ledger_ns['make'](100)[0]
 
@@ -100,7 +100,7 @@ P = [([ '.##', '##.', '.#.'], 24, 24, 40, None), (['......#.', '##......', '.#..
 LIFE = [lframes(lpat(r, ox if ox is not None else (Wd - len(r[0])) // 2, (Ht - len(r)) // 2), Wd, Ht, G) for r, Wd, Ht, G, ox in P]
 LV1.append(lv('1-6', '培養皿觀察簿', ['.', '#', '\n'], cases=LIFE, stars=[sum(gz(c) for c in LIFE), None, 2156], limit=15_000_000))
 SIGNUP = signup_ns['gen'](200)[0]
-LV1.append(text_lv('1-7', '遊戲伺服器開服夜', SIGNUP))
+LV1.append(text_lv('1-7', '鏡頭前的訪客', SIGNUP))
 LOGBAR = logbar_ns['gen'](20)[0]
 LV1.append(text_lv('1-8', '等不完的下載', LOGBAR, stars=[gz(LOGBAR), None, 2916]))
 # pi
