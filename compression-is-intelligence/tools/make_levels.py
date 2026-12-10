@@ -193,7 +193,7 @@ for i in range(120):
         if r.random() < .06 and len(st['items']) < 7: st['items'].append(ITEMS[len(st['items']) - 1])
     V.append(json.dumps(st, indent=2))
 LV2.append(text_lv('2-12', '勇者的自動存檔', '\n'.join(V) + '\n'))
-LV2.append(text_lv('2-13', '信天翁號寄給船長的信', GZIP))
+LV2.append(text_lv('2-13', '寄給船長的信', GZIP))
 r = random.Random(131)
 LV2.append(text_lv('2-14', '感測器自我檢查', ''.join('F' if r.random() < .05 else 'P' for _ in range(8000))))
 r = random.Random(141)
@@ -203,9 +203,7 @@ for a, b, w in SEG: TR += ''.join(r.choices('.-+#', weights=w)[0] for _ in range
 LV2.append(text_lv('2-15', '通訊線路的一天', TR))
 LV2.append(text_lv('2-16', '日本筆友的信', ROMAJI))
 # challenge A
-sp = json.load(open(SP + '/spike.json'))['samples']
-DNA = '\n'.join(sp[i][1] for i in [0, 1, 3, 5, 8, 11, 14, 15, 17, 20])
-LV2.append(text_lv('2-17', '十份船上細菌樣本', DNA, challenge=True))
+LV2.append(lv('2-17', '同一段雜訊，收到十次', list('ABCDEFGHIJKLMNOPQRSTUVWXYZ'), data='A', challenge=True))   # 資料在 multi/2-17.py
 # words.txt：macOS /usr/share/dict/words 的小寫單字，存一份才不受機器影響
 ws = [x for x in open(f'{SP}/words.txt').read().split('\n') if x.isalpha() and x.islower()]
 WORDS = '\n'.join(ws[::40][:2000])
@@ -235,7 +233,7 @@ def pack(text):
     return bits, len(cnt), max(depth.values())
 PK, nd, ml = pack(LEDGER)
 packgz = len(zlib.compress(int(PK.ljust((len(PK)+7)//8*8,'0'),2).to_bytes((len(PK)+7)//8,'big'),9))*8
-LV2.append(lv('2-21', '信天翁號最後的封包', ['0', '1'], data=PK, stars=[packgz, gz(LEDGER), 4500], challenge=True))
+LV2.append(lv('2-21', '船長收著的封包', ['0', '1'], data=PK, stars=[packgz, gz(LEDGER), 4500], challenge=True))
 
 # ================= write =================
 # 多筆版本：multi/<id>.py 有 cases() 和 SYM 的話，換掉原本那一筆

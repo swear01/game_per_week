@@ -1,0 +1,14 @@
+2-20  the captain's folder (tools/multi/2-20.py)
+data: 3 cases (LOG / AIR / NAV), 2,528 / 2,610 / 2,435 chars (7,573 total). SYM = 58 symbols (6 bits each). Each case: block-letter banner (60 x 18, 3x2 scaled glyphs), 30 Benford-like numbers (3-5 digits), 2-3 prose paragraphs, index of 10 terms with increasing day numbers, a 320-slot '.'/'E' line.
+raw: 7,573 chars x 6 bits = 45,438 bits.   gzip -9 (per case, summed): 17,760 bits.
+teaching point: spot each section's type and switch method.
+
+1 star  total 20,409 (program 559 + pack 19,850), steps 138,505
+  Generic LZ77: 12-bit length header, then per token flag bit; literal = 6 bits; match = unary-exponent length (>=3) + 12-bit offset. Optimal parse (DP) in the encoder. 13-bit offsets would cost 20,923 (cases are under 4,096 chars, so 12 suffices).
+2 star  total 16,801 (program 2,364 + pack 14,437), steps 244,249
+  Section-aware, tables per case. Banner: 9 distinct rows, each as 20 cells of alternating run lengths (5 bits each), written twice. Numbers: 2-bit digit-count class + the value in 10/14/17 bits. Prose + index terms: one canonical Huffman code per case (table = 4 + 6/length + 6/symbol bits), prose length 11 bits. Index: term letters through the same code (ends at the space), per term rice(1)+2 day count, rice(4) gaps. Sparse line: rice(5) gaps between 'E's.
+3 star  total 15,912 (program 2,653 + pack 13,259), steps 255,646
+  Same sections, tighter. One canonical Huffman table shared by all three cases (shared pack line, 340 bits). Banner runs in unary (rice(0)). All 30 numbers packed into one big integer in mixed radix (class base 3, then value base 9*10^(digits)); bit length in 10 bits. Terms are sorted, so each stores only rice(0) shared-prefix length + the new suffix. Same rice parameters for counts, gaps and sparse line (tuned in a 3 x 3 x 2 x 3 grid: sparse 5, count 1, day gap 4, prefix 0).
+Differences from the old 2-20 solutions: digit symbols 5+v unchanged; sparse 'E' is now symbol 21 (was 20); all tables, runs, term data are regenerated for the new text.
+proposed step limit: keep 800,000 (3.1x the slowest, 3-star at 255,646).
+Encoders: scratchpad c20/build.py + gen.py (not in repo).

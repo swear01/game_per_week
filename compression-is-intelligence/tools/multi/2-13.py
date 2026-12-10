@@ -1,4 +1,4 @@
-# 2-13 信天翁號寄給船長的信：信天翁號的通訊員失聯前寄給船長（當年的候補通訊員）的私人信件，官方沒有，交給調查小組。
+# 2-13 寄給船長的信：信天翁號的通訊員失聯前寄給船長（當年的候補通訊員）的私人信件，官方沒有，交給調查小組。
 # 每封信的格式一樣：開頭、船上近況、船長要他照填的四行報告、結尾。製氧機那一行一封比一封糟，是第三章的伏筆。
 def letter(day, news, reactor, oxygen, garden, link, close):
     return f"""Dear Wei,
@@ -15,6 +15,7 @@ Link: {link}
 
 Your friend,
 Tom
+Comms, Albatross
 """
 T = [
  letter(1182, 'We crossed the orbit of Jupiter last week, and everyone stayed up to watch it slide past the window. It was smaller than I expected, a bright coin with four tiny moons lined up beside it. Ana says she has never seen the whole crew so quiet. Your packer is still doing its job, by the way. The files come out as small as ever, and nobody here has found a reason to change a single line of it.',

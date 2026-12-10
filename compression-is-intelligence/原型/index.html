@@ -263,18 +263,18 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 <script>
 // ---------- 章節與設定 ----------
 const CHAPTERS = [
-  { id:'1', num:'第一章', name:'通訊艙', line:'每個 bit 都要從海底送上去。',
-    intro:'研究潛艇燈籠魚號在海面下兩千公尺，\n一趟下去就是半年。\n對外只有一台聲波數據機，\n一秒送不了幾個字，每個 bit 都耗電。\n\n你是新來的通訊員。\n艇長說：送出去以前，先讀懂它。',
-    en:{ num:'Chapter 1', name:'The Comms Room', line:'Every bit climbs two kilometres of sea.',
-      intro:'The research submarine Lanternfish works two kilometres down,\nsix months at a time.\nIts only link to the surface is an acoustic modem:\na few words a second, and every bit drains the battery.\n\nYou are the new comms officer.\nThe captain says: before you send it, understand it.' } },
+  { id:'1', num:'第一章', name:'通訊艙', line:'每個 bit 都要送回地球。',
+    intro:'載人太空船鴻雁號往外太陽系飛，\n沿路探測小行星和行星。\n跟地球之間只有一條很細的線路。\n\n離地球兩億公里\n頻寬每秒 4,000 bits\n陽光剩地球的四成\n\n你是新來的通訊員。\n船長說：送出去以前，先讀懂它。',
+    en:{ num:'Chapter 1', name:'The Comms Room', line:'Every bit goes home to Earth.',
+      intro:'The crewed ship Hongyan is flying to the outer solar system,\nsurveying asteroids and planets on the way.\nIts only link to Earth is a thin one.\n\n200 million km from Earth\n4,000 bits a second\nSunlight at 40% of Earth\'s\n\nYou are the new comms officer.\nThe captain says: before you send it, understand it.' } },
   { id:'2', num:'第二章', name:'航行日誌', line:'前人留下的方法。',
-    intro:'通訊艙的櫃子裡堆著前幾趟航行的日誌，\n還有前任通訊員寫的筆記與程式。\n\n他們遇過一樣的問題，\n也把答案留了下來。',
+    intro:'小行星帶。\n溫室的燈開始輪流開。\n\n離地球四億公里\n頻寬每秒 1,000 bits\n陽光剩地球的八分之一\n\n船長給你一疊舊筆記。\n地球上的人很早就遇過一樣的問題。',
     en:{ num:'Chapter 2', name:'The Old Logs', line:'Methods left behind.',
-      intro:'A locker in the comms room holds the logs of earlier voyages,\nwith notes and programs from the officers who came before.\n\nThey ran into the same problems,\nand left their answers here.' } },
+      intro:'The asteroid belt.\nThe greenhouse lamps now take turns.\n\n400 million km from Earth\n1,000 bits a second\nSunlight at one eighth of Earth\'s\n\nThe captain hands you a stack of old notes.\nPeople on Earth hit the same problems long ago.' } },
   { id:'3', num:'第三章', name:'預言機', line:'猜得越準，要說的越少。', soon:true,
     en:{ num:'Chapter 3', name:'The Oracle', line:'The better you guess, the less you say.' } },
-  { id:'4', num:'第四章', name:'海底相機', line:'', soon:true, en:{ num:'Chapter 4', name:'The Seafloor Camera' } },
-  { id:'5', num:'第五章', name:'水下麥克風', line:'', soon:true, en:{ num:'Chapter 5', name:'The Hydrophone' } },
+  { id:'4', num:'第四章', name:'望遠鏡', line:'', soon:true, en:{ num:'Chapter 4', name:'The Telescope' } },
+  { id:'5', num:'第五章', name:'船上的聲音', line:'', soon:true, en:{ num:'Chapter 5', name:'Sounds of the Ship' } },
 ];
 // 快速體驗：五分鐘 demo 用，只從標題畫面進，不在章節列表裡、不算總星數
 const QUICK = { id:'quick', name:'快速體驗', line:'程式寫好了，只差幾個空格。',
@@ -313,7 +313,6 @@ const STR = {
     aboutText:`Each level gives you some data. Write a decoder that rebuilds it. Your score is the decoder's size plus the pack it reads; smaller is better.
 
 <b>Data sources</b>
-Bacterial 16S rRNA gene sequences: NCBI GenBank
 English word list: Webster's Second International (1934, public domain)
 All other text and data were made for this game.
 
@@ -331,7 +330,6 @@ Created by swear` },
     aboutText:`每一題給一份資料。寫一支 decoder 把它還原出來；decoder 的大小加上它讀的 pack，越小越好。
 
 <b>資料來源</b>
-細菌 16S rRNA 基因序列：NCBI GenBank
 英文單字表：Webster's Second International（1934，版權已過期）
 其餘文字與資料為本遊戲自製。
 
@@ -364,15 +362,15 @@ const LEVEL_EN = {
   '2-10':"The Next Day's Downloads",
   '2-11':'Lesson 7 Handout',
   '2-12':"The Hero's Autosaves",
-  '2-13':'Letters from the Albatross',
+  '2-13':'Letters to the Captain',
   '2-14':'Sensor Self-Tests',
   '2-15':'A Day on the Link',
   '2-16':'Letter from a Pen Pal',
-  '2-17':'Ten Cabin Bacteria Samples',
+  '2-17':'The Same Noise, Ten Times',
   '2-18':'Words Already Played',
   '2-19':'The Slanted Neon Sign',
   '2-20':"The Captain's Folder",
-  '2-21':"The Albatross's Last Packet",
+  '2-21':"The Packet the Captain Kept",
 };
 const t = k => STR[save.opts.lang][k];
 const loc = (o, k) => (save.opts.lang === 'en' ? o.en?.[k] : undefined) ?? o[k];   // 章節文字
