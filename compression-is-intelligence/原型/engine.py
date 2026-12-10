@@ -207,6 +207,10 @@ def pack_value(v):
     if isinstance(v, str): return v
     if isinstance(v, list) and all(type(x) is int and x >= 0 for x in v): return list(v)
     raise GameError(tr('pack 要是字串，或非負整數的 list', 'pack must be a string or a list of non-negative integers'))
+def packs_size(parts):   # 多筆：每筆讀的是「共用 + 這一筆」接起來的 list，寬度照全部裡最大的數算
+    if all(isinstance(x, list) for x in parts):
+        return sum(map(len, parts)) * max(1, max((max(x, default=0) for x in parts), default=0).bit_length())
+    return sum(map(pack_size, parts))
 def join_pack(a, b):
     if not a: return b
     if not b: return a
@@ -242,8 +246,7 @@ def read(n):
     v = 0
     k = 0
     for L in range(1, 66):
-        v += v + pack[p[0]]
-        p[0] += 1
+        v += v + read(1)   # 和 gamma、rice 一樣走 read，自己 def 的 read 也接得上
         if v < c[L]:
             return s[k + v]
         v -= c[L]
@@ -338,7 +341,7 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh'):
         stage = 'program'
         total, perline = price(program_src, w); r['libs'] = lib_charge(program_src); total += sum(r['libs'].values())
         packs = [join_pack(shared, b) for b in per] if multi else [shared]
-        r.update(program=total, pack=pack_size(shared) + sum(pack_size(b) for b in (per or [])), per=perline, outputs=[], steps=0)
+        r.update(program=total, pack=packs_size([shared] + (per or [])), per=perline, outputs=[], steps=0)
         for k, (pack, data) in enumerate(zip(packs, cases)):
             try:
                 out, steps = run_program(program_src, pack, sym, limit, r['steps'])

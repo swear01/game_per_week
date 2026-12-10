@@ -309,13 +309,12 @@ data = []
 for i in range(read(10)):
     data.append(huffman(c, s))</pre>
 ${FIG.tree()}
-<p>價錢 <b>302 bits</b>，用到時 read 也要算（它直接用 read 的游標讀 bit，比每次呼叫 read(1) 快）。實作：</p>
+<p>價錢 <b>272 bits</b>，用到時 read 也要算。實作：</p>
 <pre>def huffman(c, s):
     v = 0
     k = 0
     for L in range(1, 66):
-        v += v + pack[p[0]]
-        p[0] += 1
+        v += v + read(1)
         if v &lt; c[L]:
             return s[k + v]
         v -= c[L]
@@ -328,13 +327,12 @@ data = []
 for i in range(read(10)):
     data.append(huffman(c, s))</pre>
 ${FIG.tree()}
-<p>Costs <b>302 bits</b>; read is charged too (it reads bits straight from read's cursor, which is faster than calling read(1)). Implementation:</p>
+<p>Costs <b>272 bits</b>; read is charged too. Implementation:</p>
 <pre>def huffman(c, s):
     v = 0
     k = 0
     for L in range(1, 66):
-        v += v + pack[p[0]]
-        p[0] += 1
+        v += v + read(1)
         if v &lt; c[L]:
             return s[k + v]
         v -= c[L]
