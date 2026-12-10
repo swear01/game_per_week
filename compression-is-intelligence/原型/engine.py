@@ -31,13 +31,14 @@ def parse(src):
         tree = ast.parse(src)
     except SyntaxError as e:
         raise GameError(tr(f'語法錯誤：{e.msg}', f'Syntax error: {e.msg}'), e.lineno)
+    calls = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}   # .append 只能拿來呼叫
     for n in ast.walk(tree):
         line = getattr(n, 'lineno', None)
         if not isinstance(n, ALLOWED):
             raise GameError(tr(f'不能用：{type(n).__name__}', f'Not allowed: {type(n).__name__}'), line)
         if isinstance(n, ast.Constant) and not (isinstance(n.value, str) or (type(n.value) is int and n.value >= 0)):
             raise GameError(tr('常數只能是非負整數或字串', 'Constants must be non-negative integers or strings'), line)
-        if isinstance(n, ast.Name) and n.id.startswith('_'):
+        if isinstance(n, ast.Name) and n.id.startswith('_') or isinstance(n, ast.FunctionDef) and n.name.startswith('_') or isinstance(n, ast.arg) and n.arg.startswith('_'):
             raise GameError(tr('名字不能以底線開頭', 'Names cannot start with an underscore'), line)
         if isinstance(n, ast.FunctionDef) and (n.decorator_list or n.args.defaults or n.args.vararg or n.args.kwarg or n.args.kwonlyargs):
             raise GameError(tr('函式只能有一般的參數', 'Functions take plain parameters only'), line)
@@ -45,7 +46,9 @@ def parse(src):
             raise GameError(tr('迴圈不能有 else', 'Loops cannot have else'), line)
         if isinstance(n, ast.Call) and (n.keywords or not isinstance(n.func, (ast.Name, ast.Attribute))):
             raise GameError(tr('呼叫只能是 名字(參數, ...)', 'Calls must look like name(args, ...)'), line)
-        if isinstance(n, ast.Attribute) and (n.attr != 'append' or not isinstance(n.value, ast.Name)):
+        if isinstance(n, (ast.List, ast.Attribute)) and isinstance(n.ctx, ast.Store):   # [a, b] = …、x.append = … 不能當賦值的對象
+            raise GameError(tr('賦值的左邊只能是名字、x[i] 或 a, b', 'You can only assign to a name, x[i], or a, b'), line)
+        if isinstance(n, ast.Attribute) and (n.attr != 'append' or not isinstance(n.value, ast.Name) or id(n) not in calls):
             raise GameError(tr('點後面只能接 append：名字.append(值)', 'The only method is append: name.append(value)'), line)
     return tree
 
@@ -339,5 +342,7 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh'):
         else: r['ok'] = True
     except GameError as e:
         r.update(error=e.args[0], line=e.line, stage=stage)
+    except RecursionError:   # 運算式或遞迴太深
+        r.update(error=tr('程式疊得太深了（運算式太長或遞迴太多層）', 'Too deeply nested (a very long expression or deep recursion)'), stage=stage)
     if multi and 'case' in r and 'error' in r: r['error'] = tr(f'第 {r["case"] + 1} 筆：', f'Case {r["case"] + 1}: ') + r['error']
     return json.dumps(r, ensure_ascii=False)

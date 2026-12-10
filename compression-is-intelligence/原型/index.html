@@ -698,7 +698,8 @@ function run() {
   const s = slot(), level = { sym:lv.sym, limit:lv.limit ?? STEP_LIMIT, ...(isMulti() ? { cases:lv.cases } : { data:lv.data }) };
   $('msg').className = ''; $('msg').textContent = '…';
   setTimeout(() => {
-    last = JSON.parse(judge(JSON.stringify(level), s.encoder, s.decoder, s.pack, save.opts.lang));
+    try { last = JSON.parse(judge(JSON.stringify(level), s.encoder, s.decoder, s.pack, save.opts.lang)); }
+    catch (e) { last = null; renderResult(); $('msg').className = 'bad'; $('msg').textContent = String(e.message ?? e).trim().split('\n').pop(); return; }   // 判定本身出錯（例如運算式太深）也要讓玩家看到
     if (last.stage === 'program') last.stage = 'decoder';
     if (last.per) last.per = Object.fromEntries(Object.entries(last.per).map(([k, v]) => [+k, v]));
     if (last.ok) { const size = last.program + last.pack; if (s.best == null || size < s.best) { s.best = size; persist(); } }
