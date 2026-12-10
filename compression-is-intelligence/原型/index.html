@@ -156,6 +156,11 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 #easyCode input { font:inherit; color:var(--gold); background:#1a1916; border:0; border-bottom:1px solid var(--gold); padding:0 calc(4 * var(--u)); outline:none; }
 #easyCode input:focus { background:#26241e; }
 #easyCode input::placeholder { color:var(--dim); }
+/* 1-12 劇情題：不用寫程式也沒有目標，左欄和 encoder 收起來，圖畫在中間 */
+#game.story :is(.left, #stars, .right > h2:nth-of-type(2), [data-tab=encoder]) { display:none; }
+#game.story .mid { grid-column:1 / 3; }
+#draw { flex:1; min-height:0; width:100%; }
+#draw[hidden] { display:none; }
 #pause { background:var(--bg); color:var(--fg); border:1px solid var(--line); padding:calc(24 * var(--u)); }
 #pause::backdrop { background:rgba(11,11,10,.75); }
 #pause nav { display:grid; gap:calc(2 * var(--u)); min-width:calc(200 * var(--u)); }
@@ -233,6 +238,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
       <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" data-ia="code"></textarea>
       <div class="gutter bits" id="bits"></div>
     </div>
+    <canvas id="draw" role="img" hidden></canvas>
   </section>
   <section class="right">
     <h2>size</h2>
@@ -497,7 +503,7 @@ const anim = (() => {
 })();
 
 // ---------- 章節選單 ----------
-function chapterStars(ch) { const ls = levelsOf(ch); return [ls.reduce((s, L) => s + starCount(L, bestOf(L)), 0), ls.length * 3]; }
+function chapterStars(ch) { const ls = levelsOf(ch); return [ls.reduce((s, L) => s + starCount(L, bestOf(L)), 0), ls.filter(L => !L.free).length * 3]; }
 const done = L => L.free ? bestOf(L) !== null : starCount(L, bestOf(L)) > 0;   // 第零章不計分：輸出對過就算過
 const doneText = ch => { const ls = levelsOf(ch); return `✓ ${ls.filter(done).length} / ${ls.length}`; };
 function gateOf(ch) {   // 還沒開放時回傳說明文字
@@ -591,9 +597,12 @@ const symBits = () => Math.max(1, Math.ceil(Math.log2(lv.sym.length)));
 const rawBits = () => (isMulti() ? lv.cases.reduce((s, d) => s + d.length, 0) : lv.data.length) * symBits();
 
 function openLevel(L) {
-  clearTimeout(easyTimer); lv = L; last = null; live = null; tab = 'decoder'; caseIx = 0; measureNow();
+  clearTimeout(easyTimer); lv = L; last = null; live = null; tab = 'decoder'; caseIx = 0;
+  showDraw(false); $('game').classList.toggle('story', !!L.draw);
+  if (L.draw) Object.assign(slot(), { encoder:`pack = [${[...L.blob.replace(/\n/g, '')]}]`, decoder:L.dec, pack:L.blob });   // 地球寫好的，每次進來都用原版
+  measureNow();
   $('lname').textContent = levelName(L);
-  $('game').classList.toggle('free', !!L.free);   // 第零章：不顯示大小和星
+  $('game').classList.toggle('free', !!L.free && !L.draw);   // 第零章：不顯示大小和星
   ltab = 'data'; go('game'); renderSym(); renderLeftTab(); renderCase(); renderEditor(); renderResult();
   const easy = !!L.blanks;
   $('easy').hidden = !easy; document.querySelector('.mid .tabs').hidden = easy; document.querySelector('.mid .editor').hidden = easy;
@@ -702,7 +711,7 @@ function renderCase() {
 function renderEditor() {
   const s = slot(), gen = tab === 'decoder' && last?.generated != null;
   $('code').value = gen ? last.generated : s[tab];
-  $('code').readOnly = gen;
+  $('code').readOnly = gen || !!lv.draw;
   document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
   renderGutter();
 }
@@ -804,6 +813,57 @@ function renderResult() {
   else if (r.ok) { const k = starCount(lv, total); msg.className = 'good'; if (k) msg.innerHTML = starHTML(k); else msg.textContent = t('correct'); }
   else { msg.className = 'bad'; msg.textContent = (r.line ? `${r.line}: ` : '') + r.error; }
 }
+const drawing = (() => {
+  const cv = $('draw'), g = cv.getContext('2d'), SECS = 24;
+  let pts, circles, o, u = 1, raf, t0;
+  function paint() {
+    const w = cv.clientWidth, h = cv.clientHeight, d = devicePixelRatio;
+    if (!pts || !w) return;
+    if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const k = Math.min(w / (x1 - x0), h / (y1 - y0)) * .9, css = getComputedStyle(document.documentElement), color = v => css.getPropertyValue(v);
+    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+    g.translate(w / 2 - k * (x0 + x1) / 2, h / 2 - k * (y0 + y1) / 2); g.scale(k, k);
+    const n = pts.length, t = u * n;
+    let [x, y] = o;
+    if (u < 1) {
+      const arm = new Path2D(); arm.moveTo(x, y);
+      g.lineWidth = 1 / k; g.strokeStyle = color('--line');
+      for (const [f, r, a] of circles) {
+        g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.stroke();
+        const q = 2 * Math.PI * (f * t + a) / n; x += r * Math.cos(q); y += r * Math.sin(q); arm.lineTo(x, y);
+      }
+      g.strokeStyle = color('--dim'); g.stroke(arm);
+    }
+    g.lineWidth = 2 / k; g.lineJoin = 'round'; g.strokeStyle = color('--gold'); g.beginPath();
+    for (let i = 0; i < Math.min(n, Math.floor(t) + 1); i++) g.lineTo(...pts[i]);
+    if (u < 1) g.lineTo(x, y); else g.closePath();
+    g.stroke();
+  }
+  function frame(now) {
+    t0 ??= now; u = Math.min(1, (now - t0) / (SECS * 1000)); paint();
+    if (u < 1) raf = requestAnimationFrame(frame);
+  }
+  new ResizeObserver(paint).observe(cv);
+  return {
+    start(L, out) {
+      const at = new Map(L.sym.map((c, i) => [c, i])), v = [...out].map(c => at.get(c));
+      pts = Array.from({ length: v.length / 2 }, (_, i) => [v[2 * i], v[2 * i + 1]]);
+      o = L.draw.o; circles = [...L.draw.k].sort((a, b) => b[1] - a[1]);   // 大圓疊在下面
+      cv.setAttribute('aria-label', L.draw[save.opts.lang]);
+      cancelAnimationFrame(raf); t0 = undefined;
+      if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) { u = 0; raf = requestAnimationFrame(frame); }
+      else { u = 1; paint(); }   // 關掉動畫就直接看畫好的圖
+    },
+    stop() { cancelAnimationFrame(raf); },
+  };
+})();
+function showDraw(on) {
+  $('draw').hidden = !on; document.querySelector('.mid .editor').hidden = on;
+  if (!on) return drawing.stop();
+  document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', false));
+  drawing.start(lv, last.outputs[0]);
+}
 function run() {
   if (!judge || !lv) return;
   const s = slot(), level = { sym:lv.sym, limit:lv.limit ?? STEP_LIMIT, ...(isMulti() ? { cases:lv.cases } : { data:lv.data }) };
@@ -817,6 +877,7 @@ function run() {
     if (last.stage) tab = last.stage;
     if (last.case != null && isMulti()) { caseIx = last.case; renderCase(); }
     measureNow(); renderEditor(); renderResult();
+    if (lv.draw && last.ok) showDraw(true);
   }, 0);
 }
 
@@ -848,7 +909,7 @@ document.addEventListener('keydown', e => {
   else if (current === 'chapter') go(chap === QUICK ? 'title' : 'chapters');
   else if (current !== 'title') go('title');
 });
-document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; renderEditor(); });
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { showDraw(false); tab = b.dataset.tab; renderEditor(); });
 $('run').onclick = () => lv?.blanks ? easyRun() : run();   // 快速體驗要先把空格填進程式
 // Esc 在題目裡叫出暫停選單；從這裡進設定，返回時回到題目
 let fromGame = false;
