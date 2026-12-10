@@ -5,11 +5,10 @@ with contextlib.redirect_stdout(io.StringIO()):
 from hl import run
 from hl3 import price3, table_from
 T=table_from([s for s,w in CORPUS.values()])
-ADJ=['Brave','Calm','Dark','Eager','Fuzzy','Grand','Happy','Icy','Jolly','Kind','Lucky','Mad','Noble','Odd','Quick','Shy']
-NOUN=['Fox','Owl','Cat','Bear','Wolf','Frog','Hawk','Lynx','Mole','Newt','Orca','Puma','Seal','Toad','Wasp','Yak']
+SPECIES=['Anglerfish','Barreleye','Bristlemouth','Dragonfish','Eelpout','Hagfish','Hatchetfish','Isopod','Jellyfish','Lanternfish','Octopus','Rattail','Shrimp','Snailfish','Squid','Viperfish']
 SEED=2463534242
 def gen(n,seed=5):
-    r=random.Random(seed); x=SEED; t=20*3600; txt='20:00:00 server start, id generator xorshift32\n'; blob=''
+    r=random.Random(seed); x=SEED; t=20*3600; txt='20:00:00 camera on, id generator xorshift32\n'; blob=''
     def nxt():
         nonlocal x
         x^=(x<<13)&0xffffffff; x^=x>>17; x^=(x<<5)&0xffffffff; return x
@@ -17,14 +16,12 @@ def gen(n,seed=5):
         d=min(63,int(r.expovariate(1/12))); t+=d; a=r.randrange(16); b=r.randrange(16); num=r.randrange(100)
         blob+=format(d,'06b')+format(a,'04b')+format(b,'04b')+format(num,'07b')
         h=''.join('%08x'%nxt() for _ in range(4)); h=h[:12]+'4'+h[13:16]+'89ab'[int(h[16],16)&3]+h[17:]
-        name=f'{ADJ[a]}{NOUN[b]}{num:02d}'
-        txt+=f'{t//3600:02d}:{t//60%60:02d}:{t%60:02d} new player {name:<14s}id {h[:8]}-{h[8:12]}-{h[12:16]}-{h[16:20]}-{h[20:]}\n'
+        txt+=f'{t//3600:02d}:{t//60%60:02d}:{t%60:02d} {SPECIES[a]:<13s}zone {"ABCDEFGHIJKLMNOP"[b]}  {num:02d}mm  id {h[:8]}-{h[8:12]}-{h[12:16]}-{h[16:20]}-{h[20:]}\n'
     return txt,blob
-PROG='''out("20:00:00 server start, id generator xorshift32\\n")
+PROG='''out("20:00:00 camera on, id generator xorshift32\\n")
 D = "0123456789"
 H = "0123456789abcdef"
-A = ["Brave", "Calm", "Dark", "Eager", "Fuzzy", "Grand", "Happy", "Icy", "Jolly", "Kind", "Lucky", "Mad", "Noble", "Odd", "Quick", "Shy"]
-B = ["Fox", "Owl", "Cat", "Bear", "Wolf", "Frog", "Hawk", "Lynx", "Mole", "Newt", "Orca", "Puma", "Seal", "Toad", "Wasp", "Yak"]
+S = ["Anglerfish", "Barreleye", "Bristlemouth", "Dragonfish", "Eelpout", "Hagfish", "Hatchetfish", "Isopod", "Jellyfish", "Lanternfish", "Octopus", "Rattail", "Shrimp", "Snailfish", "Squid", "Viperfish"]
 def two(v):
     out(D[v // 10] + D[v % 10])
 x = SEED
@@ -36,13 +33,14 @@ for u in range(NUSERS):
     two(t // 60 % 60)
     out(":")
     two(t % 60)
-    out(" new player ")
-    s = A[inp(4)] + B[inp(4)]
+    out(" ")
+    s = S[inp(4)]
     out(s)
-    two(inp(7))
-    for i in range(12 - len(s)):
+    for i in range(13 - len(s)):
         out(" ")
-    out("id ")
+    out("zone " + "ABCDEFGHIJKLMNOP"[inp(4)] + "  ")
+    two(inp(7))
+    out("mm  id ")
     k = 0
     for w in range(4):
         x ^= x << 13 & 4294967295
