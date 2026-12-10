@@ -31,13 +31,14 @@ def parse(src):
         tree = ast.parse(src)
     except SyntaxError as e:
         raise GameError(tr(f'語法錯誤：{e.msg}', f'Syntax error: {e.msg}'), e.lineno)
+    calls = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}   # .append 只能拿來呼叫
     for n in ast.walk(tree):
         line = getattr(n, 'lineno', None)
         if not isinstance(n, ALLOWED):
             raise GameError(tr(f'不能用：{type(n).__name__}', f'Not allowed: {type(n).__name__}'), line)
         if isinstance(n, ast.Constant) and not (isinstance(n.value, str) or (type(n.value) is int and n.value >= 0)):
             raise GameError(tr('常數只能是非負整數或字串', 'Constants must be non-negative integers or strings'), line)
-        if isinstance(n, ast.Name) and n.id.startswith('_'):
+        if isinstance(n, ast.Name) and n.id.startswith('_') or isinstance(n, ast.FunctionDef) and n.name.startswith('_') or isinstance(n, ast.arg) and n.arg.startswith('_'):
             raise GameError(tr('名字不能以底線開頭', 'Names cannot start with an underscore'), line)
         if isinstance(n, ast.FunctionDef) and (n.decorator_list or n.args.defaults or n.args.vararg or n.args.kwarg or n.args.kwonlyargs):
             raise GameError(tr('函式只能有一般的參數', 'Functions take plain parameters only'), line)
@@ -45,7 +46,9 @@ def parse(src):
             raise GameError(tr('迴圈不能有 else', 'Loops cannot have else'), line)
         if isinstance(n, ast.Call) and (n.keywords or not isinstance(n.func, (ast.Name, ast.Attribute))):
             raise GameError(tr('呼叫只能是 名字(參數, ...)', 'Calls must look like name(args, ...)'), line)
-        if isinstance(n, ast.Attribute) and (n.attr != 'append' or not isinstance(n.value, ast.Name)):
+        if isinstance(n, (ast.List, ast.Attribute)) and isinstance(n.ctx, ast.Store):   # [a, b] = …、x.append = … 不能當賦值的對象
+            raise GameError(tr('賦值的左邊只能是名字、x[i] 或 a, b', 'You can only assign to a name, x[i], or a, b'), line)
+        if isinstance(n, ast.Attribute) and (n.attr != 'append' or not isinstance(n.value, ast.Name) or id(n) not in calls):
             raise GameError(tr('點後面只能接 append：名字.append(值)', 'The only method is append: name.append(value)'), line)
     return tree
 
@@ -128,12 +131,14 @@ class _Instrument(ast.NodeTransformer):
 
     def visit_AugAssign(self, n):
         self.generic_visit(n)
-        t = n.target
-        load = ast.Name(t.id, ast.Load()) if isinstance(t, ast.Name) else ast.Subscript(t.value, t.slice, ast.Load())
-        return ast.copy_location(ast.Assign([t], ast.Call(ast.Name('_op', ast.Load()), [load, n.value, ast.Constant(type(n.op).__name__)], [])), n)
+        t, op = n.target, ast.Constant(type(n.op).__name__)
+        if isinstance(t, ast.Subscript):   # x[f()] += 1：容器和索引只算一次
+            return ast.copy_location(ast.Expr(ast.Call(ast.Name('_aug', ast.Load()), [t.value, t.slice, n.value, op], [])), n)
+        return ast.copy_location(ast.Assign([t], ast.Call(ast.Name('_op', ast.Load()), [ast.Name(t.id, ast.Load()), n.value, op], [])), n)
 
 
 import operator as O
+BIG = 1 << 22   # 單一個值最多約 4M bits／4M 個元素，免得一行就把瀏覽器記憶體吃光
 OPS = {'Add': O.add, 'Sub': O.sub, 'Mult': O.mul, 'FloorDiv': O.floordiv, 'Mod': O.mod, 'Pow': O.pow,
        'LShift': O.lshift, 'RShift': O.rshift, 'BitAnd': O.and_, 'BitOr': O.or_, 'BitXor': O.xor}
 
@@ -148,17 +153,24 @@ def _exec(src, env, limit, start=0, libs=False):
 
     def _op(a, b, o):
         if isinstance(a, int) and isinstance(b, int):
-            if o == 'Pow' and b > 4096: raise GameError(tr('次方太大', 'Exponent too large'), line[0])
+            if o == 'Pow' and (b > 4096 or a.bit_length() * b > BIG): raise GameError(tr('次方太大', 'Exponent too large'), line[0])
             if o == 'LShift' and b > 1 << 16: raise GameError(tr('左移太多', 'Shift too large'), line[0])
             steps[0] += max(a.bit_length(), b.bit_length()) // 64
+        elif o == 'Mult' and isinstance(a, (int, str, list)) and isinstance(b, (int, str, list)):   # 'A' * n、[0] * n
+            n = len(a) * b if isinstance(b, int) and not isinstance(a, int) else len(b) * a if isinstance(a, int) and not isinstance(b, int) else 0
+            if n > BIG: raise GameError(tr('重複太多次', 'Repeated too many times'), line[0])
+            steps[0] += max(n, 0) // 64
         steps[0] += 1
         return OPS[o](a, b)
+
+    def _aug(c, i, v, o):
+        c[i] = _op(c[i], v, o)
 
     def _tl(L):
         steps[0] += 1
         if steps[0] > limit: raise GameError(tr(f'超過步數上限 {limit:,}', f'Step limit {limit:,} exceeded'), line[0])
 
-    g = {'__builtins__': {}, **BUILTINS, **env, '_t': _t, '_tl': _tl, '_op': _op}
+    g = {'__builtins__': {}, **BUILTINS, **env, '_t': _t, '_tl': _tl, '_op': _op, '_aug': _aug}
     try:
         if libs: exec(_LIBCODE, g)   # 先放進函式庫；玩家自己 def 的同名函式會蓋掉它
         exec(compile(tree, '<program>', 'exec'), g)
@@ -195,6 +207,10 @@ def pack_value(v):
     if isinstance(v, str): return v
     if isinstance(v, list) and all(type(x) is int and x >= 0 for x in v): return list(v)
     raise GameError(tr('pack 要是字串，或非負整數的 list', 'pack must be a string or a list of non-negative integers'))
+def packs_size(parts):   # 多筆：每筆讀的是「共用 + 這一筆」接起來的 list，寬度照全部裡最大的數算
+    if all(isinstance(x, list) for x in parts):
+        return sum(map(len, parts)) * max(1, max((max(x, default=0) for x in parts), default=0).bit_length())
+    return sum(map(pack_size, parts))
 def join_pack(a, b):
     if not a: return b
     if not b: return a
@@ -230,8 +246,7 @@ def read(n):
     v = 0
     k = 0
     for L in range(1, 66):
-        v += v + pack[p[0]]
-        p[0] += 1
+        v += v + read(1)   # 和 gamma、rice 一樣走 read，自己 def 的 read 也接得上
         if v < c[L]:
             return s[k + v]
         v -= c[L]
@@ -258,7 +273,7 @@ _LIBCODE = compile(ast.fix_missing_locations(_LibLines().visit(_Instrument().vis
 def lib_charge(src):
     tree = parse(src)
     mine = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
-    used = {n.func.id for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in LIBCOST} - mine
+    used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id in LIBCOST} - mine   # f = read 也算
     used |= {d for u in used for d in LIBDEPS.get(u, ()) if d not in mine}
     return {k: LIBCOST[k] for k in sorted(used)}
 
@@ -296,7 +311,7 @@ def _diff(out, data):
 
 def measure(program_src, pack_src, multi, nsym):
     """編輯中即時算大小，不執行：decoder 的 bits（含每一行）和手寫 pack 的 bits。decoder 寫到一半算不出來時 program 是 None。"""
-    r = {'pack': sum(pack_size(x) for x in (pack_src.split('\n') if multi else [pack_src]))}
+    r = {'pack': sum(pack_size(x) for x in (pack_src.rstrip('\n').split('\n') if multi else [pack_src]))}
     try:
         r['program'], r['per'] = price(program_src, max(1, lg(nsym)))
         r['libs'] = lib_charge(program_src); r['program'] += sum(r['libs'].values())
@@ -320,13 +335,13 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh'):
             if prog != program_src: r['generated'] = program_src = prog
         else:
             stage = 'pack'
-            lines = pack_src.split('\n') if multi else [pack_src]
+            lines = pack_src.rstrip('\n').split('\n') if multi else [pack_src]
             if multi and len(lines) - 1 > len(cases): raise GameError(tr(f'只有 {len(cases)} 筆', f'There are only {len(cases)} cases'))
             shared, per = lines[0], ((lines[1:] + [''] * len(cases))[:len(cases)] if multi else None)
         stage = 'program'
         total, perline = price(program_src, w); r['libs'] = lib_charge(program_src); total += sum(r['libs'].values())
         packs = [join_pack(shared, b) for b in per] if multi else [shared]
-        r.update(program=total, pack=pack_size(shared) + sum(pack_size(b) for b in (per or [])), per=perline, outputs=[], steps=0)
+        r.update(program=total, pack=packs_size([shared] + (per or [])), per=perline, outputs=[], steps=0)
         for k, (pack, data) in enumerate(zip(packs, cases)):
             try:
                 out, steps = run_program(program_src, pack, sym, limit, r['steps'])
@@ -339,5 +354,7 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh'):
         else: r['ok'] = True
     except GameError as e:
         r.update(error=e.args[0], line=e.line, stage=stage)
+    except RecursionError:   # 運算式或遞迴太深
+        r.update(error=tr('程式疊得太深了（運算式太長或遞迴太多層）', 'Too deeply nested (a very long expression or deep recursion)'), stage=stage)
     if multi and 'case' in r and 'error' in r: r['error'] = tr(f'第 {r["case"] + 1} 筆：', f'Case {r["case"] + 1}: ') + r['error']
     return json.dumps(r, ensure_ascii=False)

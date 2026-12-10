@@ -113,7 +113,7 @@ def pi_digits(nd):
         return s
     return str(4 * (4 * arctan_inv(5) - arctan_inv(239)))[:nd]
 PI = pi_digits(1000); PI = PI[0] + '.' + PI[1:]
-assert PI.startswith('3.14159265358979') and PI.endswith('216420198') or True
+assert PI.startswith('3.14159265358979') and PI.endswith('216420198')
 MONKEY = open(f'{SP}/monkey.txt').read()   # secrets 產生一次後固定；沒有任何規則可找
 LV1.append(lv('1-10', '來路不明的訊號', list("abcdefghijklmnopqrstuvwxyz .,'!?"), data=MONKEY,
               stars=[gz(MONKEY), 6170, 6016], limit=200_000))   # 一星 = gzip（比原檔還大）；三星 = 原封不動

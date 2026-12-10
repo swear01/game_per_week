@@ -1,3 +1,4 @@
+# 早期實驗：用的是改成 Python 子集之前的工具（corpus.py、hl.py、hl3.py，已不存在），現在跑不起來，只留著當紀錄；make_levels.py 只從這裡切出原始碼字串。
 import io,contextlib,zlib,math,random
 with contextlib.redirect_stdout(io.StringIO()):
     from corpus import CORPUS
