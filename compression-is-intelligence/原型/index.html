@@ -145,6 +145,15 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 #msg { flex:1; padding:12px 14px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 #msg.bad { color:var(--bad); } #msg.good { color:var(--gold); }
 .bar button { border-left:1px solid var(--line); padding:12px 24px; }
+/* 快速體驗：挑選項，不用打字 */
+#easy { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; }
+#easyHint { margin:0; padding:14px 14px 4px; color:var(--dim); }
+.knob { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; padding:10px 14px; border-bottom:1px solid var(--line); }
+.knob .label { min-width:14ch; }
+.knob button { border:1px solid var(--line); padding:8px 14px; letter-spacing:normal; }
+.knob button[aria-pressed=true] { color:var(--bg); background:var(--fg); border-color:var(--fg); }
+#easyCode { color:var(--dim); }
+#easyCode b { font-weight:normal; color:var(--gold); }
 #pause { background:var(--bg); color:var(--fg); border:1px solid var(--line); padding:24px; }
 #pause::backdrop { background:rgba(11,11,10,.75); }
 #pause nav { display:grid; gap:2px; min-width:200px; }
@@ -159,6 +168,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
     <h1>COMPRESSION IS INTELLIGENCE</h1>
     <nav>
       <button id="start" data-i="start"></button>
+      <button id="quick" data-i="quick"></button>
       <button data-go="settings" data-i="settings"></button>
       <button data-go="about" data-i="about"></button>
     </nav>
@@ -215,6 +225,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
       <button role="tab" data-tab="decoder">decoder</button>
       <button role="tab" data-tab="pack">pack</button>
     </div>
+    <div id="easy" hidden><p id="easyHint"></p><div id="knobs"></div><pre id="easyCode"></pre></div>
     <div class="editor">
       <div class="gutter" id="gutter"></div>
       <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" data-ia="code"></textarea>
@@ -249,11 +260,15 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
   <button id="pTitle" data-i="backToTitle"></button>
 </nav></dialog>
 
-<script>for (const f of ["levels.js", "guide.js"]) document.write(`<script src="${f}?${Date.now()}"><\/script>`)</script>   <!-- 不吃快取，改題目後重新整理就是新的 -->
+<script>for (const f of ["levels.js", "guide.js", "easy.js"]) document.write(`<script src="${f}?${Date.now()}"><\/script>`)</script>   <!-- 不吃快取，改題目後重新整理就是新的 -->
 <script src="https://cdn.jsdelivr.net/pyodide/v0.27.2/full/pyodide.js"></script>
 <script>
 // ---------- 章節與設定 ----------
 const CHAPTERS = [
+  { id:'0', num:'序章', name:'快速體驗', line:'不用寫程式，挑選項就好。',
+    intro:'不用寫程式。\n每一題只要在幾個空格裡挑選項，\n看右邊的 bits 掉下去。\n\n挑錯了，左邊會標出哪裡不對。',
+    en:{ num:'Prologue', name:'Quick Play', line:'No code. Just pick.',
+      intro:'No programming needed.\nEach level has a few blanks to pick from.\nWatch the bits on the right drop.\n\nPick wrong, and the left side shows where it breaks.' } },
   { id:'1', num:'第一章', name:'通訊艙', line:'每個 bit 都要從海底送上去。',
     intro:'研究潛艇燈籠魚號在海面下兩千公尺，\n一趟下去就是半年。\n對外只有一台聲波數據機，\n一秒送不了幾個字，每個 bit 都耗電。\n\n你是新來的通訊員。\n艇長說：送出去以前，先讀懂它。',
     en:{ num:'Chapter 1', name:'The Comms Room', line:'Every bit climbs two kilometres of sea.',
@@ -267,7 +282,16 @@ const CHAPTERS = [
   { id:'4', num:'第四章', name:'海底相機', line:'', soon:true, en:{ num:'Chapter 4', name:'The Seafloor Camera' } },
   { id:'5', num:'第五章', name:'水下麥克風', line:'', soon:true, en:{ num:'Chapter 5', name:'The Hydrophone' } },
 ];
-const levelsOf = ch => (typeof LEVELS !== 'undefined' && LEVELS[ch.id]) || [];
+let easyReady = false;
+function easyLevels() {   // 快速體驗的題目借正式題目的資料
+  if (!easyReady && typeof EASY !== 'undefined' && typeof LEVELS !== 'undefined') {
+    const all = Object.values(LEVELS).flat();
+    for (const L of EASY) { const src = all.find(x => x.id === L.from); L.sym = src.sym; L.cases = src.cases; L.challenge = false; }
+    easyReady = true;
+  }
+  return easyReady ? EASY : [];
+}
+const levelsOf = ch => ch.id === '0' ? easyLevels() : (typeof LEVELS !== 'undefined' && LEVELS[ch.id]) || [];
 const $ = id => document.getElementById(id);
 const save = JSON.parse(localStorage.getItem('cii') || '{}');
 if (!save.levels) {   // 舊版存的是 {關卡: {...}}
@@ -280,7 +304,7 @@ for (const v of Object.values(save.levels)) if ('blob' in v) { v.pack ??= v.blob
 
 // ---------- 語言 ----------
 const STR = {
-  en: { start:'Start', settings:'Settings', about:'About', chapters:'Chapters', backTitle:'← Title', backChapters:'← Chapters',
+  en: { start:'Start', quick:'Quick play', settings:'Settings', about:'About', chapters:'Chapters', backTitle:'← Title', backChapters:'← Chapters',
     backGame:'← Level', backChapter:'Back to chapter', backToTitle:'Back to title', resume:'Resume',
     lang:'Language', fontSize:'Text size', anim:'Title animation', wipeLabel:'Erase all progress and code',
     wipe:'Erase', wiped:'Erased', cancel:'Cancel', wipeTitle:'Erase everything?',
@@ -298,7 +322,7 @@ All other text and data were made for this game.
 Python runs in the browser with Pyodide.
 
 Created by swear` },
-  zh: { start:'開始', settings:'設定', about:'關於', chapters:'章節', backTitle:'← 標題', backChapters:'← 章節',
+  zh: { start:'開始', quick:'快速體驗', settings:'設定', about:'關於', chapters:'章節', backTitle:'← 標題', backChapters:'← 章節',
     backGame:'← 題目', backChapter:'回到章節', backToTitle:'回到標題', resume:'繼續',
     lang:'語言', fontSize:'文字大小', anim:'標題動畫', wipeLabel:'清除所有進度與程式',
     wipe:'清除', wiped:'已清除', cancel:'取消', wipeTitle:'全部清除？',
@@ -352,7 +376,7 @@ const LEVEL_EN = {
 };
 const t = k => STR[save.opts.lang][k];
 const loc = (o, k) => (save.opts.lang === 'en' ? o.en?.[k] : undefined) ?? o[k];   // 章節文字
-const levelName = L => save.opts.lang === 'en' ? LEVEL_EN[L.id] ?? L.name : L.name;
+const levelName = L => save.opts.lang === 'en' ? L.en ?? LEVEL_EN[L.id] ?? L.name : L.name;
 function applyLang() {
   document.documentElement.lang = save.opts.lang === 'en' ? 'en' : 'zh-Hant';
   document.querySelectorAll('[data-i]').forEach(e => e.textContent = t(e.dataset.i));
@@ -524,8 +548,33 @@ function openLevel(L) {
   lv = L; last = null; live = null; tab = 'decoder'; caseIx = 0; measureNow();
   $('lname').textContent = levelName(L);
   ltab = 'data'; go('game'); renderSym(); renderLeftTab(); renderCase(); renderEditor(); renderResult();
+  const easy = !!L.blanks;
+  $('easy').hidden = !easy; document.querySelector('.mid .tabs').hidden = easy; document.querySelector('.mid .editor').hidden = easy;
+  if (easy) { showGuide(false); easyRun(); $('knobs').querySelector('button')?.focus(); return; }
   showGuide(!save.opts.guideSeen); save.opts.guideSeen = true; persist();
   $('code').focus();
+}
+// 快速體驗：選項填進範本，畫出用到的空格，馬上判定
+function easyRun() {
+  const s = slot(); s.choice ||= lv.blanks.map(() => 0);
+  const [dec, used] = easyFill(lv, s.choice, 'dec');
+  s.decoder = dec; s.encoder = easyFill(lv, s.choice, 'enc')[0]; s.pack = ''; persist();
+  $('easyHint').textContent = lv.hint[save.opts.lang];
+  $('knobs').innerHTML = '';
+  for (const k of [...used].sort()) {
+    const b = lv.blanks[k], row = document.createElement('div'); row.className = 'knob';
+    row.append(Object.assign(document.createElement('span'), { className:'label', textContent:b.q[save.opts.lang] }));
+    b.opts.forEach((o, i) => {
+      const btn = document.createElement('button'); btn.textContent = typeof o === 'object' ? o.label[save.opts.lang] : o;
+      btn.setAttribute('aria-pressed', s.choice[k] === i);
+      btn.onclick = () => { s.choice[k] = i; easyRun(); $('knobs').querySelectorAll('.knob')[[...used].sort().indexOf(k)]?.querySelectorAll('button')[i]?.focus(); };
+      row.append(btn);
+    });
+    $('knobs').append(row);
+  }
+  const esc = x => x.replace(/[&<>]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' })[c]);
+  $('easyCode').innerHTML = esc(easyFill(lv, s.choice, 'dec', true)[0]).replace(/\x01/g, '<b>').replace(/\x02/g, '</b>');
+  run();
 }
 const showSym = c => ({ ' ':'␣', '\n':'↵', '\t':'⇥' })[c] ?? c;
 function symRanges(sym) {   // 連續的一段寫成 A–Z，順序照編號
@@ -710,6 +759,7 @@ function run() {
 
 document.querySelectorAll('.backLevel').forEach(b => b.onclick = () => openChapter(chap));
 $('start').onclick = () => go('chapters');
+$('quick').onclick = () => openChapter(CHAPTERS[0]);
 $('code').addEventListener('input', () => { if (!$('code').readOnly) { slot()[tab] = $('code').value; persist(); renderGutter(); measureSoon(); } });
 $('code').addEventListener('scroll', syncScroll);
 $('code').addEventListener('keydown', e => {
@@ -755,7 +805,7 @@ go('title');
     py.runPython(await (await fetch('engine.py', { cache:'no-cache' })).text());
     judge = py.globals.get('judge'); measure = py.globals.get('measure');
     $('run').disabled = false;
-    if (lv) { measureNow(); renderResult(); renderGutter(); }
+    if (lv?.blanks) easyRun(); else if (lv) { measureNow(); renderResult(); renderGutter(); }
   } catch (e) { $('msg').className = 'bad'; $('msg').textContent = e.message; }
 })();
 </script>
