@@ -147,13 +147,11 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 .bar button { border-left:1px solid var(--line); padding:12px 24px; }
 /* 快速體驗：挑選項，不用打字 */
 #easy { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; }
-#easyHint { margin:0; padding:14px 14px 4px; color:var(--dim); }
-.knob { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; padding:10px 14px; border-bottom:1px solid var(--line); }
-.knob .label { min-width:14ch; }
-.knob button { border:1px solid var(--line); padding:8px 14px; letter-spacing:normal; }
-.knob button[aria-pressed=true] { color:var(--bg); background:var(--fg); border-color:var(--fg); }
-#easyCode { color:var(--dim); }
-#easyCode b { font-weight:normal; color:var(--gold); }
+#easyHint { margin:0; padding:14px 14px 10px; color:var(--dim); white-space:pre-line; border-bottom:1px solid var(--line); }
+#easyCode { flex:none; padding-top:14px; white-space:pre; overflow:auto; }
+#easyCode input { font:inherit; color:var(--gold); background:#1a1916; border:0; border-bottom:1px solid var(--gold); padding:0 4px; outline:none; }
+#easyCode input:focus { background:#26241e; }
+#easyCode input::placeholder { color:var(--dim); }
 #pause { background:var(--bg); color:var(--fg); border:1px solid var(--line); padding:24px; }
 #pause::backdrop { background:rgba(11,11,10,.75); }
 #pause nav { display:grid; gap:2px; min-width:200px; }
@@ -225,7 +223,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
       <button role="tab" data-tab="decoder">decoder</button>
       <button role="tab" data-tab="pack">pack</button>
     </div>
-    <div id="easy" hidden><p id="easyHint"></p><div id="knobs"></div><pre id="easyCode"></pre></div>
+    <div id="easy" hidden><p id="easyHint"></p><pre id="easyCode"></pre></div>
     <div class="editor">
       <div class="gutter" id="gutter"></div>
       <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" data-ia="code"></textarea>
@@ -265,10 +263,10 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 <script>
 // ---------- 章節與設定 ----------
 const CHAPTERS = [
-  { id:'0', num:'序章', name:'快速體驗', line:'不用寫程式，挑選項就好。',
-    intro:'不用寫程式。\n每一題只要在幾個空格裡挑選項，\n看右邊的 bits 掉下去。\n\n挑錯了，左邊會標出哪裡不對。',
-    en:{ num:'Prologue', name:'Quick Play', line:'No code. Just pick.',
-      intro:'No programming needed.\nEach level has a few blanks to pick from.\nWatch the bits on the right drop.\n\nPick wrong, and the left side shows where it breaks.' } },
+  { id:'0', num:'序章', name:'快速體驗', line:'程式寫好了，只差幾個空格。',
+    intro:'程式已經寫好一大半，\n你只要填進最關鍵的那一小段。\n\n填對了，右邊的 bits 掉下去；\n填錯了，左邊標出哪裡不對。',
+    en:{ num:'Prologue', name:'Quick Play', line:'The code is written. A few blanks are left.',
+      intro:'Most of the program is already written.\nYou fill in the one piece that matters.\n\nGet it right and the bits on the right drop;\nget it wrong and the left side shows where it breaks.' } },
   { id:'1', num:'第一章', name:'通訊艙', line:'每個 bit 都要從海底送上去。',
     intro:'研究潛艇燈籠魚號在海面下兩千公尺，\n一趟下去就是半年。\n對外只有一台聲波數據機，\n一秒送不了幾個字，每個 bit 都耗電。\n\n你是新來的通訊員。\n艇長說：送出去以前，先讀懂它。',
     en:{ num:'Chapter 1', name:'The Comms Room', line:'Every bit climbs two kilometres of sea.',
@@ -550,30 +548,41 @@ function openLevel(L) {
   ltab = 'data'; go('game'); renderSym(); renderLeftTab(); renderCase(); renderEditor(); renderResult();
   const easy = !!L.blanks;
   $('easy').hidden = !easy; document.querySelector('.mid .tabs').hidden = easy; document.querySelector('.mid .editor').hidden = easy;
-  if (easy) { showGuide(false); easyRun(); $('knobs').querySelector('button')?.focus(); return; }
+  if (easy) { showGuide(false); easyRender(); easyRun(); $('easyCode').querySelector('input')?.focus(); return; }
   showGuide(!save.opts.guideSeen); save.opts.guideSeen = true; persist();
   $('code').focus();
 }
-// 快速體驗：選項填進範本，畫出用到的空格，馬上判定
-function easyRun() {
-  const s = slot(); s.choice ||= lv.blanks.map(() => 0);
-  const [dec, used] = easyFill(lv, s.choice, 'dec');
-  s.decoder = dec; s.encoder = easyFill(lv, s.choice, 'enc')[0]; s.pack = ''; persist();
+// 快速體驗：程式寫好一大半，空格是輸入框；填完就判定
+const MARK = '①②③④⑤';
+function easyRender() {
+  const s = slot(); s.fill ||= lv.blanks.map(() => '');
   $('easyHint').textContent = lv.hint[save.opts.lang];
-  $('knobs').innerHTML = '';
-  for (const k of [...used].sort()) {
-    const b = lv.blanks[k], row = document.createElement('div'); row.className = 'knob';
-    row.append(Object.assign(document.createElement('span'), { className:'label', textContent:b.q[save.opts.lang] }));
-    b.opts.forEach((o, i) => {
-      const btn = document.createElement('button'); btn.textContent = typeof o === 'object' ? o.label[save.opts.lang] : o;
-      btn.setAttribute('aria-pressed', s.choice[k] === i);
-      btn.onclick = () => { s.choice[k] = i; easyRun(); $('knobs').querySelectorAll('.knob')[[...used].sort().indexOf(k)]?.querySelectorAll('button')[i]?.focus(); };
-      row.append(btn);
-    });
-    $('knobs').append(row);
+  const pre = $('easyCode'); pre.textContent = '';
+  lv.dec.trimEnd().split(/\{(\d)\}/).forEach((part, i) => {
+    if (i % 2 === 0) { pre.append(part); return; }
+    const k = +part, box = document.createElement('input');
+    box.value = s.fill[k]; box.placeholder = MARK[k]; box.spellcheck = false; box.autocomplete = 'off'; box.setAttribute('autocapitalize', 'off');
+    box.setAttribute('aria-label', MARK[k]);
+    const fit = () => box.size = Math.max(3, box.value.length + 1);
+    fit();
+    box.oninput = () => { s.fill[k] = box.value; persist(); fit(); clearTimeout(easyTimer); easyTimer = setTimeout(easyRun, 500); };
+    box.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(easyTimer); easyRun(); } };
+    pre.append(box);
+  });
+}
+let easyTimer;
+function easyRun() {
+  const s = slot(), msg = $('msg');
+  const bad = lv.blanks.findIndex((b, k) => !s.fill[k].trim() || b.int && !(/^\d+$/.test(s.fill[k].trim()) && +s.fill[k] >= b.int[0] && +s.fill[k] <= b.int[1]));
+  if (bad >= 0) {   // 還沒填好就不判定
+    last = null; live = null; renderResult();
+    const b = lv.blanks[bad], zh = save.opts.lang === 'zh';
+    msg.textContent = b.int && s.fill[bad].trim()
+      ? (zh ? `${MARK[bad]} 要填 ${b.int[0]}–${b.int[1]} 的整數` : `${MARK[bad]} takes a whole number from ${b.int[0]} to ${b.int[1]}`)
+      : (zh ? `把 ${MARK[bad]} 填好` : `Fill in ${MARK[bad]}`);
+    return;
   }
-  const esc = x => x.replace(/[&<>]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' })[c]);
-  $('easyCode').innerHTML = esc(easyFill(lv, s.choice, 'dec', true)[0]).replace(/\x01/g, '<b>').replace(/\x02/g, '</b>');
+  s.decoder = easyFill(lv, s.fill, 'dec'); s.encoder = easyFill(lv, s.fill, 'enc'); s.pack = ''; persist();
   run();
 }
 const showSym = c => ({ ' ':'␣', '\n':'↵', '\t':'⇥' })[c] ?? c;
@@ -776,7 +785,7 @@ $('code').addEventListener('keydown', e => {
   }
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Tab' && current === 'game' && !e.shiftKey && !document.querySelector('dialog[open]')) { e.preventDefault(); showGuide($('manual').hidden); return; }
+  if (e.key === 'Tab' && current === 'game' && !e.shiftKey && !document.querySelector('dialog[open]') && !lv?.blanks) { e.preventDefault(); showGuide($('manual').hidden); return; }
   if (e.key !== 'Escape') return;
   if (document.querySelector('dialog[open]')) return;   // dialog 自己會關
   if (current === 'game' && !$('manual').hidden) showGuide(false);
