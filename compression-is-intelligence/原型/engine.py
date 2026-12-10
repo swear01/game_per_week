@@ -131,12 +131,14 @@ class _Instrument(ast.NodeTransformer):
 
     def visit_AugAssign(self, n):
         self.generic_visit(n)
-        t = n.target
-        load = ast.Name(t.id, ast.Load()) if isinstance(t, ast.Name) else ast.Subscript(t.value, t.slice, ast.Load())
-        return ast.copy_location(ast.Assign([t], ast.Call(ast.Name('_op', ast.Load()), [load, n.value, ast.Constant(type(n.op).__name__)], [])), n)
+        t, op = n.target, ast.Constant(type(n.op).__name__)
+        if isinstance(t, ast.Subscript):   # x[f()] += 1：容器和索引只算一次
+            return ast.copy_location(ast.Expr(ast.Call(ast.Name('_aug', ast.Load()), [t.value, t.slice, n.value, op], [])), n)
+        return ast.copy_location(ast.Assign([t], ast.Call(ast.Name('_op', ast.Load()), [ast.Name(t.id, ast.Load()), n.value, op], [])), n)
 
 
 import operator as O
+BIG = 1 << 22   # 單一個值最多約 4M bits／4M 個元素，免得一行就把瀏覽器記憶體吃光
 OPS = {'Add': O.add, 'Sub': O.sub, 'Mult': O.mul, 'FloorDiv': O.floordiv, 'Mod': O.mod, 'Pow': O.pow,
        'LShift': O.lshift, 'RShift': O.rshift, 'BitAnd': O.and_, 'BitOr': O.or_, 'BitXor': O.xor}
 
@@ -151,17 +153,24 @@ def _exec(src, env, limit, start=0, libs=False):
 
     def _op(a, b, o):
         if isinstance(a, int) and isinstance(b, int):
-            if o == 'Pow' and b > 4096: raise GameError(tr('次方太大', 'Exponent too large'), line[0])
+            if o == 'Pow' and (b > 4096 or a.bit_length() * b > BIG): raise GameError(tr('次方太大', 'Exponent too large'), line[0])
             if o == 'LShift' and b > 1 << 16: raise GameError(tr('左移太多', 'Shift too large'), line[0])
             steps[0] += max(a.bit_length(), b.bit_length()) // 64
+        elif o == 'Mult' and isinstance(a, (int, str, list)) and isinstance(b, (int, str, list)):   # 'A' * n、[0] * n
+            n = len(a) * b if isinstance(b, int) and not isinstance(a, int) else len(b) * a if isinstance(a, int) and not isinstance(b, int) else 0
+            if n > BIG: raise GameError(tr('重複太多次', 'Repeated too many times'), line[0])
+            steps[0] += max(n, 0) // 64
         steps[0] += 1
         return OPS[o](a, b)
+
+    def _aug(c, i, v, o):
+        c[i] = _op(c[i], v, o)
 
     def _tl(L):
         steps[0] += 1
         if steps[0] > limit: raise GameError(tr(f'超過步數上限 {limit:,}', f'Step limit {limit:,} exceeded'), line[0])
 
-    g = {'__builtins__': {}, **BUILTINS, **env, '_t': _t, '_tl': _tl, '_op': _op}
+    g = {'__builtins__': {}, **BUILTINS, **env, '_t': _t, '_tl': _tl, '_op': _op, '_aug': _aug}
     try:
         if libs: exec(_LIBCODE, g)   # 先放進函式庫；玩家自己 def 的同名函式會蓋掉它
         exec(compile(tree, '<program>', 'exec'), g)
@@ -261,7 +270,7 @@ _LIBCODE = compile(ast.fix_missing_locations(_LibLines().visit(_Instrument().vis
 def lib_charge(src):
     tree = parse(src)
     mine = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
-    used = {n.func.id for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in LIBCOST} - mine
+    used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id in LIBCOST} - mine   # f = read 也算
     used |= {d for u in used for d in LIBDEPS.get(u, ()) if d not in mine}
     return {k: LIBCOST[k] for k in sorted(used)}
 
@@ -299,7 +308,7 @@ def _diff(out, data):
 
 def measure(program_src, pack_src, multi, nsym):
     """編輯中即時算大小，不執行：decoder 的 bits（含每一行）和手寫 pack 的 bits。decoder 寫到一半算不出來時 program 是 None。"""
-    r = {'pack': sum(pack_size(x) for x in (pack_src.split('\n') if multi else [pack_src]))}
+    r = {'pack': sum(pack_size(x) for x in (pack_src.rstrip('\n').split('\n') if multi else [pack_src]))}
     try:
         r['program'], r['per'] = price(program_src, max(1, lg(nsym)))
         r['libs'] = lib_charge(program_src); r['program'] += sum(r['libs'].values())
@@ -323,7 +332,7 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh'):
             if prog != program_src: r['generated'] = program_src = prog
         else:
             stage = 'pack'
-            lines = pack_src.split('\n') if multi else [pack_src]
+            lines = pack_src.rstrip('\n').split('\n') if multi else [pack_src]
             if multi and len(lines) - 1 > len(cases): raise GameError(tr(f'只有 {len(cases)} 筆', f'There are only {len(cases)} cases'))
             shared, per = lines[0], ((lines[1:] + [''] * len(cases))[:len(cases)] if multi else None)
         stage = 'program'
