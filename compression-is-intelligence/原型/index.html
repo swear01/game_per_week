@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<title>Compression is Intelligence</title>
+<title>小即是曉 Compression is Comprehension</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 :root { --bg:#0b0b0a; --fg:#f0eee6; --gold:#e4cfa0; --dim:#a4a096; --line:#39372e; --bad:#d98c7a; --fs:13px; --k:1; --u:calc(var(--k) * 1px); }
@@ -163,7 +163,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 <div id="title" class="screen">
   <canvas id="bg" aria-hidden="true"></canvas>
   <div class="center">
-    <h1>COMPRESSION IS INTELLIGENCE</h1>
+    <h1 data-i="gameTitle"></h1>
     <nav>
       <button id="start" data-i="start"></button>
       <button id="quick" data-i="quick"></button>
@@ -303,7 +303,7 @@ for (const v of Object.values(save.levels)) if ('blob' in v) { v.pack ??= v.blob
 
 // ---------- 語言 ----------
 const STR = {
-  en: { start:'Start', quick:'Quick play', settings:'Settings', about:'About', chapters:'Chapters', backTitle:'← Title', backChapters:'← Chapters',
+  en: { gameTitle:'COMPRESSION IS COMPREHENSION', start:'Start', quick:'Quick play', settings:'Settings', about:'About', chapters:'Chapters', backTitle:'← Title', backChapters:'← Chapters',
     backGame:'← Level', backChapter:'Back to chapter', backToTitle:'Back to title', resume:'Resume',
     lang:'Language', fontSize:'Text size', anim:'Title animation', wipeLabel:'Erase all progress and code',
     wipe:'Erase', wiped:'Erased', cancel:'Cancel', wipeTitle:'Erase everything?',
@@ -320,7 +320,7 @@ All other text and data were made for this game.
 Python runs in the browser with Pyodide.
 
 Created by swear` },
-  zh: { start:'開始', quick:'快速體驗', settings:'設定', about:'關於', chapters:'章節', backTitle:'← 標題', backChapters:'← 章節',
+  zh: { gameTitle:'小即是曉', start:'開始', quick:'快速體驗', settings:'設定', about:'關於', chapters:'章節', backTitle:'← 標題', backChapters:'← 章節',
     backGame:'← 題目', backChapter:'回到章節', backToTitle:'回到標題', resume:'繼續',
     lang:'語言', fontSize:'文字大小', anim:'標題動畫', wipeLabel:'清除所有進度與程式',
     wipe:'清除', wiped:'已清除', cancel:'取消', wipeTitle:'全部清除？',
