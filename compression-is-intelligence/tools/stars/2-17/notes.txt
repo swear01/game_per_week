@@ -1,0 +1,18 @@
+2-17  ten bacteria samples from the ship (Staphylococcus 16S rRNA gene, real GenBank data)
+data: tools/bacteria.json -> tools/multi/2-17.py. Symbols \n A C G T. Reference in the shared pack line; 2 cases x 5 samples, one sequence per line.
+region: from CTAATACATGCAAGTC to GATTGGGGTGAAGTC (16S V1-V9), 1,454-1,464 bases, ACGT only. Reference length 1,458.
+accessions: ref PZ623465.1 (S. epidermidis JKK1D7).
+ case 1: PZ587014.1 (S. epidermidis PK1), PZ154899.1 (S. epidermidis P13), OM604765.1 (S. capitis PGBM20), PZ567269.1 (S. warneri A10698-WD24-2255-B37), PQ164390.1 (S. warneri CL7)
+ case 2: PV685961.1 (S. haemolyticus SBB8), PX055573.1 (S. hominis CUAB-OCJB), PZ856835.1 (S. hominis TD-2), PZ548165.1 (S. hominis F5), PV465999.1 (S. hominis CT1M)
+ (sample order chosen so each is close to the one before it)
+raw: 14,593 symbols in the two cases (+1,458 reference in the shared line); 2 bits/base = 29,186 bits; 3 bits/symbol = 43,779.   gzip -9 (per case, summed): 10,472 bits.
+differences from the reference: 5-28 edits per sample (substitutions + a few 1-2 base indels); between consecutive samples 1-27 (same species 1-7).
+
+1 star  total 12,481 (program 625 + pack 11,856), steps 94,070
+  LZ77: 1 flag bit, then 3-bit literal or (13-bit offset, gamma length). Optimal parse in the encoder. Each case pays for its first sequence in full; this is gzip level (a bit worse: literals cost 4 bits).
+2 star  total 6,844 (program 924 + pack 5,920), steps 120,070
+  Reference (2 bits/base, shared line) + per sample: edit count (5 bits), then per edit position in the reference (11 bits), type (2 bits: substitute / insert / delete), payload (base, or 2-bit count + bases, or 2-bit count). Affine-gap alignment in the encoder.
+3 star  total 5,367 (program 1,281 + pack 4,086), steps 113,248
+  Each sample is coded against the previous sample in its case (the first against the reference). Per edit: rice(0) type, rice(6) gap since the previous edit (copy that stretch), then payload. Substitutions: 1 bit transition (A<->G, C<->T) else 1 more bit for which transversion; indel lengths rice(0)+1; type 3 = copy the rest. 
+Tuned: rice k 6 for gaps (5,7 worse), indel length k 0; widths 2-star: position 11, count 2, edit count 5.
+Encoders: scratchpad build.py / enc.py (not in repo).
