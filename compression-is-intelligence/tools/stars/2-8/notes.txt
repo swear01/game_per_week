@@ -1,0 +1,7 @@
+limit: 300000
+steps: [73735, 62845, 24555]
+totals: [10265, 4852, 4524]
+raw: 11652
+Hand-written wins (lib read/rice cost 171/132 plus instrumented steps). 1: per-case width + fixed; 2: Elias gamma, 9-bit count, generic reader, digit-loop print; 3: interleaved gamma, stop at len(pack), recursive print. Gamma is exactly optimal for this generator so 3* cannot beat it on pack; gap is decoder tidiness (~7 pct).
+
+Lib retry (read164 rice128 gamma127 huffman274): only 1* uses lib read; 2/3* hand-written smaller (2-9 Huffman-letter 3* with huffman(c,s) = 8789 vs 8514).

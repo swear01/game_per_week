@@ -1,0 +1,7 @@
+limit: 250000
+steps: [60396, 58163, 56605]
+totals: [10008, 8747, 8514]
+raw: 20209
+Hand-written wins (huffman lib 697 bits too dear). 1: 5-bit letters, 9-bit pages; 2: first page + Rice k=4 deltas; 3: + unary front coding, first-letter delta from previous term (unary), 3-bit page count. 2/3 gap 2.7 pct.
+
+Lib retry (read164 rice128 gamma127 huffman274): only 1* uses lib read; 2/3* hand-written smaller (2-9 Huffman-letter 3* with huffman(c,s) = 8789 vs 8514).

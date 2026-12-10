@@ -1,0 +1,5 @@
+limit: 400000
+steps: [245930, 73205, 91935]
+totals: [41384, 31220, 31061]  raw 50725
+10 cases unchanged. 1: relabel 8 letters (5-bit table) but plain 4 bits/letter, read() + len(pack) loop; 2: table + 3-bit codes, own bit reads, loop by len(pack); 3: 26-bit mask table, direct pack[j] indexing.
+flags: fixed 5 bits/letter (relabel-free) equals raw (50725 + decoder) so it cannot beat raw; used 4-bit relabel as naive 1* instead. 2/3 gap 159 bits (0.5%). limit is only 1.6x slowest star (1*); 1,000,000 would be safer if wanted.

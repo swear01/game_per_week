@@ -1,0 +1,7 @@
+limit: 3000000
+steps: [250405, 826198, 781056]
+raw 45090. totals 41105 / 38925 / 34661 (libs: read, huffman). Count field per case (read(11)).
+cases (Chinese explainer texts, 5010 chars, 428 symbols): 1 Huffman intro (1230); 2 run-length (1081); 3 LZ77+dictionary (1025); 4 limits/combining (897); 5 measuring+foundry anecdote (777).
+1 two-tier: 32 common chars 1+5 bits. 2 huffman(L) plain 4-bit lengths. 3 BPE 84 merges + huffman, 2/6-bit length table.
+flag: 1* to 2* gap only 5.3%.
+priced libraries: 1 own reader, 2 own canonical decode (lib huffman version 39793 is not better), 3 own canonical + 84 BPE merges + read lib, count field. totals 41236 / 39561 / 35335.

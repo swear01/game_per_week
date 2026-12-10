@@ -1,0 +1,5 @@
+limit: 1000000
+steps: [31461, 125136, 279823]
+cases: 5 villages, 140/120/100/80/60 numbers, int(10**U(2,5)) each (3-5 digits), seeds 2400..2404; raw 10108; no lib used (hand code beats lib after charges)
+1: 2-bit length + 4-bit digits, pointer p. 2: canonical Huffman (count list + symbol string), pointer p. 3: per-case mixed-radix big integer with sentinel, while v > 1.
+totals 9547 / 9079 / 7891 (huffman(c,s)+read lib tried for 2★: 9279, worse; hand canonical kept)

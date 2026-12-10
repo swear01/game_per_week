@@ -1,0 +1,9 @@
+limit: 500000
+steps: [239343, 103065, 134015]
+totals: [32678, 6820, 5578]  raw 36120
+Best of own reader (loop by len(pack), no counts) vs read(); 1* and 3* own reader, 2* read() (needs 5-bit row count).
+4 base64 ledgers, 6020 chars total (rows multiple of 3 so no '='): A seed4 31 rows Jan start, Salary/Rent/Coffee/Lunch/Books/Bus; B 22 rows Mar, Pay/Fees/Tea/Dinner/Games/Tram; C 25 rows Jun, Wages/Lease/Bread/Pizza/Shoes/Taxi; D 19 rows Sep, Income/Rent/Latte/Ramen/Gifts/Metro.
+Per case differs: item names, start month, start balance, salary, rent, rows. SYM = sorted 64 base64 chars (ASCII order, so sextet->sym index needs arithmetic).
+pack: shared line = 43 header bytes at 7 bits; per case = names (36x7), fields.
+1: unwrap base64, ledger text 7 bits/char, re-encode with ALPHA string; 2: fixed-width fields (2-bit day delta, 3-bit item, 16-bit amount, 20-bit start bal), ALPHA string; 3: per-item amount offsets, arithmetic sextet->index, helper fns, loops for dash line.
+flags: 1 to 2 gap huge (26k); 2 to 3 gap 1.3k.

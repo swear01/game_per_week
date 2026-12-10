@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Compression is Intelligence</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root { --bg:#0b0b0a; --fg:#f0eee6; --gold:#e4cfa0; --dim:#a4a096; --line:#39372e; --bad:#d98c7a; --fs:13px; }
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; background:var(--bg); color:var(--fg);
+  font:var(--fs)/1.5 ui-monospace, "SF Mono", Menlo, "Noto Sans Mono CJK TC", monospace; }
+[hidden] { display:none !important; }
+button { background:none; color:var(--fg); border:0; padding:10px 14px; font:inherit; letter-spacing:.08em; cursor:pointer; }
+button:hover:not(:disabled) { background:#1a1916; }
+button:disabled { color:var(--line); cursor:default; }
+button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
+.label { font-size:11px; letter-spacing:.12em; color:var(--dim); }
+.screen { height:100vh; overflow:auto; }
+
+/* 標題 */
+#title { position:relative; overflow:hidden; }
+#bg { position:absolute; inset:0; width:100%; height:100%; }
+#title .center { position:absolute; inset:0; display:grid; place-content:center; justify-items:center; gap:40px;
+  background:radial-gradient(ellipse 46% 40% at 50% 50%, rgba(11,11,10,.95) 0%, rgba(11,11,10,.9) 45%, rgba(11,11,10,.55) 75%, rgba(11,11,10,0) 100%); }
+#title h1 { margin:0; font-size:28px; font-weight:normal; letter-spacing:.18em; text-align:center; }
+#title nav { display:grid; gap:2px; min-width:200px; }
+#title nav button { border:1px solid transparent; }
+#title nav button:hover { border-color:var(--line); }
+
+/* 選單類的頁面 */
+.page { max-width:960px; margin:0 auto; padding:0 24px 64px; }
+.top { display:flex; align-items:center; gap:12px; padding:20px 0 32px; }
+.top h2 { margin:0; font-size:inherit; font-weight:normal; letter-spacing:.12em; flex:1; }
+.top .label { font-variant-numeric:tabular-nums; }
+.back { border:1px solid var(--line); }
+
+/* 章節方塊 */
+#chapterGrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:16px; }
+.block { display:grid; align-content:start; gap:10px; min-height:180px; padding:20px; text-align:left;
+  border:1px solid var(--line); letter-spacing:normal; }
+.block .num { font-size:11px; letter-spacing:.12em; color:var(--dim); }
+.block .name { font-size:18px; letter-spacing:.06em; }
+.block .line { color:var(--dim); }
+.block .prog { margin-top:auto; color:var(--gold); font-variant-numeric:tabular-nums; }
+.block:disabled .name, .block:disabled .prog { color:var(--line); }
+
+/* 一章的題目列表 */
+.chap { display:grid; grid-template-columns:minmax(220px, 1fr) 2fr; gap:48px; }
+.intro { color:var(--dim); white-space:pre-line; }
+.list h3 { margin:28px 0 8px; padding:0 12px; font-weight:normal; }
+.list ol { list-style:none; margin:0; padding:0; border-top:1px solid var(--line); }
+.list li button { width:100%; display:grid; grid-template-columns:3ch 1fr max-content 9ch; gap:16px; align-items:center; text-align:left;
+  border-bottom:1px solid var(--line); padding:14px 12px; letter-spacing:normal; }
+.list .n { color:var(--dim); }
+.stars { color:var(--gold); font-size:24px; line-height:1; letter-spacing:2px; }
+#msg .stars { display:block; text-align:center; }
+.stars i { font-style:normal; color:var(--line); }
+#allStars .stars, #chapStars .stars, #chapterGrid .stars { font-size:16px; vertical-align:-1px; }
+#stars .stars { color:inherit; font-size:18px; letter-spacing:2px; }
+.list .bits { color:var(--dim); text-align:right; font-variant-numeric:tabular-nums; }
+
+/* 設定、關於 */
+.rows { border-top:1px solid var(--line); max-width:560px; }
+.row { display:flex; align-items:center; gap:12px; border-bottom:1px solid var(--line); padding:8px 12px; }
+.row > span:first-child { flex:1; }
+.row button[aria-pressed=true] { color:var(--bg); background:var(--fg); }
+.row button.warn { color:var(--bad); }
+#settings .page { height:100%; display:grid; align-content:center; justify-items:center; padding-bottom:12vh; }
+#settings .top, #settings .rows { width:min(560px, 100%); }
+.alert { background:var(--bg); color:var(--fg); border:1px solid var(--bad); padding:28px; max-width:420px; }
+.alert::backdrop { background:rgba(20,6,4,.85); }
+.alert h2 { margin:0 0 12px; font-size:16px; font-weight:normal; letter-spacing:.06em; color:var(--bad); }
+.alert p { margin:0 0 28px; color:var(--dim); }
+.alert .acts { display:flex; justify-content:flex-end; gap:8px; }
+.alert .acts button { border:1px solid var(--line); }
+.alert .danger { background:var(--bad); color:var(--bg); border-color:var(--bad); }
+.alert .danger:hover { background:#e7a594; }
+.prose { max-width:560px; color:var(--dim); white-space:pre-line; }
+.prose b { color:var(--fg); font-weight:normal; }
+
+/* 關卡 */
+.app { display:grid; grid-template:"head head head" auto "left mid right" 1fr "bar bar bar" auto / 280px 1fr 230px; overflow:hidden; }
+section { border:1px solid var(--line); margin:-1px 0 0 -1px; min-height:0; display:flex; flex-direction:column; }
+section > h2 { margin:0; padding:14px 14px 10px; font-size:11px; font-weight:normal; letter-spacing:.12em; color:var(--dim); border-bottom:1px solid var(--line); }
+pre { margin:0; padding:10px 14px 16px; white-space:pre-wrap; word-break:break-all; overflow:auto; flex:1; min-height:0; font:inherit; }
+.left { grid-area:left; } .mid { grid-area:mid; } .right { grid-area:right; }
+.head { grid-area:head; display:flex; align-items:center; border:1px solid var(--line); margin:-1px 0 0 -1px; }
+.head > button { border-right:1px solid var(--line); }
+.head #lname { padding:10px 14px; flex:1; line-height:1.35; overflow-wrap:anywhere; }   /* 長題名換行，不截掉 */
+/* 多筆時，data 上面一排選第幾筆（symbols 每筆都一樣，不用選） */
+#caseNav { display:flex; border-bottom:1px solid var(--line); }
+#caseNav button { flex:1; min-width:0; padding:7px 0; color:var(--dim); letter-spacing:0; font-variant-numeric:tabular-nums; }
+#caseNav button[aria-current=true] { color:var(--gold); }
+.tabs { display:flex; border-bottom:1px solid var(--line); }
+.tabs button { flex:1; border-right:1px solid var(--line); } .tabs button:last-child { border-right:0; }
+.tabs button[aria-selected=true] { color:var(--bg); background:var(--fg); }
+.editor { flex:1; display:flex; min-height:0; overflow:hidden; }
+.gutter, textarea { font:inherit; line-height:1.55; padding:12px 0; margin:0; }
+.gutter { width:44px; text-align:right; color:var(--line); overflow:hidden; user-select:none; padding-right:8px; white-space:pre; }
+textarea { flex:1; background:none; color:var(--fg); border:0; outline:none; resize:none; padding-left:12px;
+  white-space:pre; overflow:auto; tab-size:4; caret-color:var(--gold); }
+textarea[readonly] { color:var(--dim); }
+.gutter.bits { width:56px; color:var(--dim); padding-right:10px; border-left:1px solid var(--line); }
+.gutter .err { color:var(--bad); }
+.miss { background:var(--bad); color:var(--bg); }
+#symList b { font-weight:normal; color:var(--gold); }
+/* 說明書：蓋住左欄和中欄的一整頁，右邊的分數照樣看得到 */
+.head > #guideBtn { border-right:0; border-left:1px solid var(--line); align-self:stretch; }
+#guideBtn[aria-pressed=true] { color:var(--bg); background:var(--fg); }
+/* 手冊蓋住標題列以下全部（分數、run 都收起來）；切換第幾筆在手冊裡沒有意義，藏起來 */
+#manual { grid-row:2 / 4; grid-column:1 / -1; position:relative; z-index:3; display:grid; grid-template-columns:220px 1fr; min-height:0; background:var(--bg); }
+#manual[hidden] { display:none; }
+#toc, #page, #target { scrollbar-color:var(--line) transparent; }
+#target.grid { white-space:pre; word-break:normal; }
+#toc { overflow:auto; border-right:1px solid var(--line); padding:8px 0; display:flex; flex-direction:column; }
+#toc button { text-align:left; letter-spacing:0; color:var(--dim); padding:7px 14px; }
+#toc button[aria-current=true] { color:var(--fg); }
+#toc button[aria-current=true]::before { content:'▸ '; color:var(--gold); }
+#toc button.locked { color:var(--line); }
+#page .lock { color:var(--line); }
+#page { overflow:auto; padding:22px 36px 48px; }
+#page > * { max-width:68ch; }
+#page h2 { font-weight:normal; color:var(--gold); margin:0 0 16px; letter-spacing:.08em; }
+#page p { margin:0 0 12px; color:var(--dim); line-height:1.6; }
+#page pre { padding:10px 12px; margin:0 0 14px; border:1px solid var(--line); white-space:pre; overflow:auto; }
+#page b { font-weight:normal; color:var(--fg); }
+#page svg { display:block; max-width:100%; height:auto; margin:0 0 16px; font:inherit; overflow:visible; }
+#page svg text { fill:var(--dim); stroke:none; }
+#page svg .hi { fill:var(--fg); }
+#page svg .gold { fill:var(--gold); }
+#page svg :is(rect, line, path, circle) { fill:none; stroke:var(--line); }
+#page svg .on { stroke:var(--gold); }
+#page svg .dim { stroke:var(--dim); }
+#toc h3 { margin:14px 14px 4px; font-size:11px; font-weight:normal; color:var(--gold); letter-spacing:.08em; }
+#toc h3:first-child { margin-top:6px; }
+.hit { color:var(--gold); }
+.lack { color:var(--bad); text-decoration:line-through; }   /* data 有、輸出沒有 */
+.dim { color:var(--dim); }
+dl { margin:0; padding:6px 14px 18px; display:grid; grid-template-columns:1fr auto; gap:4px 12px; }
+dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; }
+.total { font-size:26px; color:var(--gold); padding:10px 14px 4px; text-align:right; font-variant-numeric:tabular-nums; }
+.total small { font-size:12px; color:var(--dim); }
+.got { color:var(--gold) !important; }
+.bar { grid-area:bar; display:flex; align-items:center; border:1px solid var(--line); margin-top:-1px; }
+#msg { flex:1; padding:12px 14px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#msg.bad { color:var(--bad); } #msg.good { color:var(--gold); }
+.bar button { border-left:1px solid var(--line); padding:12px 24px; }
+#pause { background:var(--bg); color:var(--fg); border:1px solid var(--line); padding:24px; }
+#pause::backdrop { background:rgba(11,11,10,.75); }
+#pause nav { display:grid; gap:2px; min-width:200px; }
+#pause button { border:1px solid transparent; } #pause button:hover { border-color:var(--line); }
+</style>
+</head>
+<body>
+
+<div id="title" class="screen">
+  <canvas id="bg" aria-hidden="true"></canvas>
+  <div class="center">
+    <h1>COMPRESSION IS INTELLIGENCE</h1>
+    <nav>
+      <button id="start" data-i="start"></button>
+      <button data-go="settings" data-i="settings"></button>
+      <button data-go="about" data-i="about"></button>
+    </nav>
+  </div>
+</div>
+
+<div id="chapters" class="screen" hidden><div class="page">
+  <div class="top"><button class="back" data-go="title" data-i="backTitle"></button><h2 data-i="chapters"></h2><span class="label" id="allStars"></span></div>
+  <div id="chapterGrid"></div>
+</div></div>
+
+<div id="chapter" class="screen" hidden><div class="page">
+  <div class="top"><button class="back" data-go="chapters" data-i="backChapters"></button><h2 id="chapNum"></h2><span class="label" id="chapStars"></span></div>
+  <div class="chap">
+    <div class="intro" id="chapIntro"></div>
+    <div class="list" id="chapList"></div>
+  </div>
+</div></div>
+
+<div id="settings" class="screen" hidden><div class="page">
+  <div class="top"><button class="back" data-go="title" data-i="backTitle"></button><h2 data-i="settings"></h2></div>
+  <div class="rows">
+    <div class="row"><span data-i="lang"></span><span id="langOpts"></span></div>
+    <div class="row"><span data-i="fontSize"></span><span id="fsOpts"></span></div>
+    <div class="row"><span data-i="anim"></span><span id="animOpts"></span></div>
+    <div class="row"><span data-i="wipeLabel"></span><button class="warn" id="wipe"></button></div>
+  </div>
+</div></div>
+
+<div id="about" class="screen" hidden><div class="page">
+  <div class="top"><button class="back" data-go="title" data-i="backTitle"></button><h2 data-i="about"></h2></div>
+  <div class="prose" data-h="aboutText"></div>
+</div></div>
+
+<div id="game" class="screen app" hidden>
+  <div class="head">
+    <button class="backLevel" data-ia="backChapter">←</button>
+    <span id="lname"></span>
+    <button id="guideBtn" aria-pressed="false">guide</button>
+  </div>
+  <div id="manual" hidden><nav id="toc"></nav><article id="page"></article></div>
+  <section class="left">
+    <div class="tabs" role="tablist">
+      <button role="tab" data-ltab="data">data</button>
+      <button role="tab" data-ltab="symbols">symbols</button>
+    </div>
+    <div id="caseNav" hidden></div>
+    <pre id="target" class="dim"></pre>
+    <pre id="symList" hidden></pre>
+  </section>
+  <section class="mid">
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="encoder">encoder</button>
+      <button role="tab" data-tab="decoder">decoder</button>
+      <button role="tab" data-tab="pack">pack</button>
+    </div>
+    <div class="editor">
+      <div class="gutter" id="gutter"></div>
+      <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" data-ia="code"></textarea>
+      <div class="gutter bits" id="bits"></div>
+    </div>
+  </section>
+  <section class="right">
+    <h2>size</h2>
+    <div class="total" id="total">—</div>
+    <dl><dt>decoder</dt><dd id="sprog">—</dd><dt class="lib" hidden>library</dt><dd class="lib" id="slib" hidden></dd><dt>pack</dt><dd id="spack">—</dd></dl>
+    <h2>targets</h2>
+    <dl id="stars"></dl>
+    <h2>steps</h2>
+    <dl id="stepList"></dl>
+  </section>
+  <div class="bar">
+    <span id="msg"></span>
+    <button id="run" disabled>run</button>
+  </div>
+</div>
+
+<dialog id="wipeDlg" class="alert">
+  <h2 data-i="wipeTitle"></h2>
+  <p data-i="wipeBody"></p>
+  <div class="acts"><button id="wipeCancel" data-i="cancel" autofocus></button><button id="wipeYes" class="danger" data-i="wipe"></button></div>
+</dialog>
+
+<dialog id="pause"><nav>
+  <button id="resume" data-i="resume"></button>
+  <button id="pSettings" data-i="settings"></button>
+  <button id="pChapter" data-i="backChapter"></button>
+  <button id="pTitle" data-i="backToTitle"></button>
+</nav></dialog>
+
+<script>for (const f of ["levels.js", "guide.js"]) document.write(`<script src="${f}?${Date.now()}"><\/script>`)</script>   <!-- 不吃快取，改題目後重新整理就是新的 -->
+<script src="https://cdn.jsdelivr.net/pyodide/v0.27.2/full/pyodide.js"></script>
+<script>
+// ---------- 章節與設定 ----------
+const CHAPTERS = [
+  { id:'1', num:'第一章', name:'通訊艙', line:'每個 bit 都要從海底送上去。',
+    intro:'研究潛艇燈籠魚號在海面下兩千公尺，\n一趟下去就是半年。\n對外只有一台聲波數據機，\n一秒送不了幾個字，每個 bit 都耗電。\n\n你是新來的通訊員。\n艇長說：送出去以前，先讀懂它。',
+    en:{ num:'Chapter 1', name:'The Comms Room', line:'Every bit climbs two kilometres of sea.',
+      intro:'The research submarine Lanternfish works two kilometres down,\nsix months at a time.\nIts only link to the surface is an acoustic modem:\na few words a second, and every bit drains the battery.\n\nYou are the new comms officer.\nThe captain says: before you send it, understand it.' } },
+  { id:'2', num:'第二章', name:'航行日誌', line:'前人留下的方法。',
+    intro:'通訊艙的櫃子裡堆著前幾趟航行的日誌，\n還有前任通訊員寫的筆記與程式。\n\n他們遇過一樣的問題，\n也把答案留了下來。',
+    en:{ num:'Chapter 2', name:'The Old Logs', line:'Methods left behind.',
+      intro:'A locker in the comms room holds the logs of earlier voyages,\nwith notes and programs from the officers who came before.\n\nThey ran into the same problems,\nand left their answers here.' } },
+  { id:'3', num:'第三章', name:'預言機', line:'猜得越準，要說的越少。', soon:true,
+    en:{ num:'Chapter 3', name:'The Oracle', line:'The better you guess, the less you say.' } },
+  { id:'4', num:'第四章', name:'海底相機', line:'', soon:true, en:{ num:'Chapter 4', name:'The Seafloor Camera' } },
+  { id:'5', num:'第五章', name:'水下麥克風', line:'', soon:true, en:{ num:'Chapter 5', name:'The Hydrophone' } },
+];
+const levelsOf = ch => (typeof LEVELS !== 'undefined' && LEVELS[ch.id]) || [];
+const $ = id => document.getElementById(id);
+const save = JSON.parse(localStorage.getItem('cii') || '{}');
+if (!save.levels) {   // 舊版存的是 {關卡: {...}}
+  for (const k of Object.keys(save)) delete save[k];
+  save.levels = {}; save.opts = { fs:13, anim:true };
+}
+save.opts ||= { fs:13, anim:true };
+save.opts.lang ||= 'en';
+for (const v of Object.values(save.levels)) if ('blob' in v) { v.pack ??= v.blob; delete v.blob; }   // 舊版叫 blob
+
+// ---------- 語言 ----------
+const STR = {
+  en: { start:'Start', settings:'Settings', about:'About', chapters:'Chapters', backTitle:'← Title', backChapters:'← Chapters',
+    backGame:'← Level', backChapter:'Back to chapter', backToTitle:'Back to title', resume:'Resume',
+    lang:'Language', fontSize:'Text size', anim:'Title animation', wipeLabel:'Erase all progress and code',
+    wipe:'Erase', wiped:'Erased', cancel:'Cancel', wipeTitle:'Erase everything?',
+    wipeBody:'Every star, every best score, and every encoder, decoder and pack you have written will be deleted. This cannot be undone.', small:'S', medium:'M', large:'L', on:'On', off:'Off',
+    code:'Program', soon:'Coming soon', challenge:'Challenge',
+    correct:'Output correct', shared:'S', symbols:'symbols', needStars:'Unlocks at {n} ★. You have {have}.', needChapter:'Unlocks when every level of chapter {n} is cleared.', needLevel:'Unlocks when you clear “{n}”.', needClear:'Unlocks after {n} cleared levels. You have cleared {have}.',
+    aboutText:`Each level gives you some data. Write a decoder that rebuilds it. Your score is the decoder's size plus the pack it reads; smaller is better.
+
+<b>Data sources</b>
+SARS-CoV-2 genome sequences: NCBI GenBank
+English word list: Webster's Second International (1934, public domain)
+All other text and data were made for this game.
+
+<b>Prototype</b>
+Python runs in the browser with Pyodide.
+
+Created by swear` },
+  zh: { start:'開始', settings:'設定', about:'關於', chapters:'章節', backTitle:'← 標題', backChapters:'← 章節',
+    backGame:'← 題目', backChapter:'回到章節', backToTitle:'回到標題', resume:'繼續',
+    lang:'語言', fontSize:'文字大小', anim:'標題動畫', wipeLabel:'清除所有進度與程式',
+    wipe:'清除', wiped:'已清除', cancel:'取消', wipeTitle:'全部清除？',
+    wipeBody:'所有星星、最佳紀錄，還有你寫過的每一份 encoder、decoder、pack 都會刪掉，無法復原。', small:'小', medium:'中', large:'大', on:'開', off:'關',
+    code:'程式', soon:'製作中', challenge:'挑戰',
+    correct:'輸出正確', shared:'共', symbols:'個符號', needStars:'要 {n} 顆星才會打開，你現在有 {have} 顆。', needChapter:'第 {n} 章的題目全部過關就會打開。', needLevel:'過了「{n}」就會打開。', needClear:'要過 {n} 題才會打開，你現在過了 {have} 題。',
+    aboutText:`每一題給一份資料。寫一支 decoder 把它還原出來；decoder 的大小加上它讀的 pack，越小越好。
+
+<b>資料來源</b>
+新冠病毒基因序列：NCBI GenBank
+英文單字表：Webster's Second International（1934，版權已過期）
+其餘文字與資料為本遊戲自製。
+
+<b>原型</b>
+Python 由 Pyodide 在瀏覽器裡執行。
+
+Created by swear` },
+};
+const LEVEL_EN = {
+  '1-1':'The Stuck Key',
+  '1-2':'The New Keyboard',
+  '1-3':"A Mathematician's Message",
+  '1-4':'Month-End Expenses',
+  '1-5':'The Seabed Survey Route',
+  '1-6':'Petri Dish Notebook',
+  '1-7':'Server Launch Night',
+  '1-8':'The Endless Download',
+  '1-10':'A Signal from Nowhere',
+  '1-9':'The Recitation Contest',
+  '2-1':'Static on Ten Channels',
+  '2-2':'An Email Attachment',
+  '2-3':'Harbour Signs',
+  '2-4':'Fish Counts by Zone',
+  '2-5':'The Old Station Newsletter',
+  '2-6':'Type Foundry Notes',
+  '2-7':'A Day on the Seismograph',
+  '2-8':'How Long the Fish Stayed',
+  '2-9':'An Encyclopedia Index',
+  '2-10':"The Next Day's Downloads",
+  '2-11':'Lesson 7 Handout',
+  '2-12':"The Hero's Autosaves",
+  '2-13':'The Patent Wars',
+  '2-14':'Sensor Self-Tests',
+  '2-15':'A Day on the Acoustic Link',
+  '2-16':'Letter from a Pen Pal',
+  '2-17':'Ten Vent Microbe Samples',
+  '2-18':'The Whole Dictionary',
+  '2-19':'The Slanted Neon Sign',
+  '2-20':'The Everything Folder',
+  '2-21':'A File from the 1980s',
+};
+const t = k => STR[save.opts.lang][k];
+const loc = (o, k) => (save.opts.lang === 'en' ? o.en?.[k] : undefined) ?? o[k];   // 章節文字
+const levelName = L => save.opts.lang === 'en' ? LEVEL_EN[L.id] ?? L.name : L.name;
+function applyLang() {
+  document.documentElement.lang = save.opts.lang === 'en' ? 'en' : 'zh-Hant';
+  document.querySelectorAll('[data-i]').forEach(e => e.textContent = t(e.dataset.i));
+  document.querySelectorAll('[data-h]').forEach(e => e.innerHTML = t(e.dataset.h));
+  document.querySelectorAll('[data-ia]').forEach(e => e.setAttribute('aria-label', t(e.dataset.ia)));
+}
+const persist = () => localStorage.setItem('cii', JSON.stringify(save));
+const fmt = n => n == null ? '—' : n.toLocaleString('en-US');
+const starHTML = k => `<span class="stars">${'★'.repeat(k)}<i>${'☆'.repeat(3 - k)}</i></span>`;
+const starCount = (L, n) => n == null ? 0 : L.stars.reduce((k, t, i) => t != null && n <= t ? i + 1 : k, 0);   // 沒定的門檻跳過
+const bestOf = L => save.levels[L.id]?.best ?? null;
+const SCREENS = ['title', 'chapters', 'chapter', 'settings', 'about', 'game'];
+let current = 'title';
+function go(id) {
+  current = id; SCREENS.forEach(k => $(k).hidden = k !== id);
+  if (id === 'title') anim.start(); else anim.stop();
+  if (id === 'chapters') renderChapters();
+  if (id === 'settings') renderSettings();
+  (id === 'game' ? $('code') : $(id).querySelector('.block:not(:disabled)') || $(id).querySelector('.back') || $('start')).focus();
+}
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+
+// ---------- 標題動畫：一個邊讀邊學的 model，猜中的字暗下去，猜錯的字亮起來 ----------
+const CORPUS = [
+  'THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG.',
+  '2 3 5 7 11 13 17 19 23 29 31 37 41 43 47 53 59 61 67 71 73 79 83 89 97',
+  '| 2026-03-01 | coffee      |   3.50 |',
+  '| 2026-03-02 | train       |  12.00 |',
+  '| 2026-03-02 | coffee      |   3.50 |',
+  'A message that can be predicted does not need to be sent.',
+  '#####   #   #  #   #     #      #####  #   #   ####  #####  #   #',
+  'QWERTYUIOPASDQWERTYUIOPASDQWERTYUIOPASDQWERTYUIOPASD',
+  'To compress is to understand; to understand is to predict what comes next.',
+  'GET /index.html 200   GET /style.css 200   GET /logo.png 404',
+  'ACGTTGCAAGGCTTACCGTAACGTTGCAAGGCTTACCGTA',
+  'Every pattern you notice is a bit you never have to pay for.',
+].join('\n') + '\n';
+const anim = (() => {
+  const cv = $('bg'), g = cv.getContext('2d'), LH = 18;
+  let cw, cols, rows, x = 0, y = 0, pos = 0, ctx3 = '', raf = 0, passes = 0;
+  let counts = new Map(), uni = new Map(), uniTotal = 0;
+  function reset() { counts = new Map(); uni = new Map(); uniTotal = 0; passes = 0; }
+  function prob(c) {   // 看過這三個字之後的統計就用它，否則用單字頻率
+    const m = counts.get(ctx3);
+    if (m) { const t = m.get('') || 0, k = m.get(c) || 0; if (t) return (k + 0.02) / (t + 0.02 * 96); }
+    return ((uni.get(c) || 0) + 0.5) / (uniTotal + 0.5 * 96);
+  }
+  function learn(c) {
+    let m = counts.get(ctx3); if (!m) counts.set(ctx3, m = new Map());
+    m.set(c, (m.get(c) || 0) + 1); m.set('', (m.get('') || 0) + 1);
+    uni.set(c, (uni.get(c) || 0) + 1); uniTotal++;
+    ctx3 = (ctx3 + c).slice(-3);
+  }
+  function size() {
+    const dpr = devicePixelRatio || 1;
+    cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.font = '13px ui-monospace, Menlo, monospace'; g.textBaseline = 'top';
+    cw = g.measureText('M').width; cols = Math.floor(innerWidth / cw) - 2; rows = Math.floor(innerHeight / LH) - 1;
+    g.fillStyle = '#0b0b0a'; g.fillRect(0, 0, innerWidth, innerHeight); x = 0; y = 0;
+  }
+  function newline() {
+    x = 0; y++;
+    if (y >= rows) {   // 捲動一行
+      const dpr = devicePixelRatio || 1;
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(cv, 0, -LH * dpr); g.restore();
+      g.fillStyle = '#0b0b0a'; g.fillRect(0, (rows - 1) * LH + 8, innerWidth, LH * 2); y = rows - 1;
+    }
+  }
+  function step() {
+    const c = CORPUS[pos]; pos = (pos + 1) % CORPUS.length;
+    if (pos === 0 && ++passes >= 4) reset();
+    const bits = -Math.log2(prob(c)); learn(c);
+    if (x >= cols) newline();
+    if (c === '\n') { x += 3; return; }   // 不換行，讓字鋪滿整面
+    const a = Math.min(1, Math.max(0.07, bits / 7));
+    g.fillStyle = bits > 5 ? `rgba(228,207,160,${a})` : `rgba(240,238,230,${a})`;
+    g.fillText(c, 12 + x * cw, 8 + y * LH); x++;
+  }
+  function frame() {
+    for (let i = 0; i < 6; i++) step();
+    raf = requestAnimationFrame(frame);
+  }
+  function fill() { size(); for (let i = 0; i < 1e6 && (y < rows - 1 || x < cols); i++) step(); }   // 一進來就是滿的
+  addEventListener('resize', () => { if (!$('title').hidden) fill(); });
+  return {
+    start() {
+      if (raf) return; fill();
+      if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) raf = requestAnimationFrame(frame);   // 關掉動畫就停在滿的那一面
+    },
+    stop() { cancelAnimationFrame(raf); raf = 0; },
+  };
+})();
+
+// ---------- 章節選單 ----------
+function chapterStars(ch) { const ls = levelsOf(ch); return [ls.reduce((s, L) => s + starCount(L, bestOf(L)), 0), ls.length * 3]; }
+function renderChapters() {
+  const grid = $('chapterGrid'); grid.innerHTML = ''; let got = 0, all = 0;
+  for (const ch of CHAPTERS) {
+    const [s, n] = chapterStars(ch); got += s; all += n;
+    const b = document.createElement('button'); b.className = 'block';
+    b.disabled = ch.soon || !levelsOf(ch).length;
+    b.innerHTML = '<span class="num"></span><span class="name"></span><span class="line"></span><span class="prog"></span>';
+    b.children[0].textContent = loc(ch, 'num'); b.children[1].textContent = loc(ch, 'name'); b.children[2].textContent = loc(ch, 'line') || '';
+    if (b.disabled) b.children[3].textContent = t('soon'); else b.children[3].innerHTML = `<span class="stars">★</span> ${s} / ${n}`;
+    b.onclick = () => openChapter(ch);
+    grid.append(b);
+  }
+  $('allStars').innerHTML = `<span class="stars">★</span> ${got} / ${all}`;
+}
+let chap = null;
+function openChapter(ch) {
+  chap = ch;
+  $('chapNum').textContent = `${loc(ch, 'num')}　${loc(ch, 'name')}`;
+  const [s, n] = chapterStars(ch); $('chapStars').innerHTML = `<span class="stars">★</span> ${s} / ${n}`;
+  $('chapIntro').textContent = loc(ch, 'intro') || '';
+  const list = $('chapList'); list.innerHTML = '';
+  const groups = [['', levelsOf(ch).filter(L => !L.challenge)], [t('challenge'), levelsOf(ch).filter(L => L.challenge)]];
+  for (const [label, ls] of groups) {
+    if (!ls.length) continue;
+    if (label) { const h = document.createElement('h3'); h.className = 'label'; h.textContent = label; list.append(h); }
+    const ol = document.createElement('ol');
+    ls.forEach((L, i) => {
+      const best = bestOf(L), li = document.createElement('li'), b = document.createElement('button');
+      b.innerHTML = '<span class="n"></span><span></span><span class="stars"></span><span class="bits"></span>';
+      b.children[0].textContent = label ? '' : i + 1;
+      b.children[1].textContent = levelName(L);
+      b.children[2].innerHTML = starHTML(starCount(L, best));
+      b.children[3].textContent = best == null ? '' : fmt(best);
+      b.onclick = () => openLevel(L);
+      li.append(b); ol.append(li);
+    });
+    list.append(ol);
+  }
+  go('chapter');
+  list.querySelector('button')?.focus();
+}
+
+// ---------- 設定 ----------
+function choice(el, opts, val, set) {
+  el.innerHTML = '';
+  for (const [v, label] of opts) {
+    const b = document.createElement('button'); b.textContent = label; b.setAttribute('aria-pressed', v === val);
+    b.onclick = () => { set(v); persist(); renderSettings(); }; el.append(b);
+  }
+}
+function applyOpts() { document.documentElement.style.setProperty('--fs', save.opts.fs + 'px'); }
+function renderSettings() {
+  choice($('langOpts'), [['en', 'English'], ['zh', '中文']], save.opts.lang, v => { save.opts.lang = v; applyLang(); if (fromGame) setBack.textContent = t('backGame'); });
+  choice($('fsOpts'), [[12, t('small')], [13, t('medium')], [15, t('large')]], save.opts.fs, v => { save.opts.fs = v; applyOpts(); });
+  choice($('animOpts'), [[true, t('on')], [false, t('off')]], save.opts.anim, v => save.opts.anim = v);
+  $('wipe').textContent = t('wipe');
+}
+$('wipe').onclick = () => $('wipeDlg').showModal();
+$('wipeCancel').onclick = () => $('wipeDlg').close();
+$('wipeYes').onclick = () => { save.levels = {}; persist(); $('wipeDlg').close(); $('wipe').textContent = t('wiped'); };
+applyOpts(); applyLang();
+
+// ---------- 關卡 ----------
+let lv = null, tab = 'decoder', judge = null, measure = null, live = null, last = null, caseIx = 0;
+const isMulti = () => !!lv.cases;
+const STEP_LIMIT = 5_000_000;   // 和 engine.py 一樣：decode 全部筆數的合計；題目可以用 limit 另訂
+const caseData = k => isMulti() ? lv.cases[k] : lv.data;
+const slot = () => (save.levels[lv.id] ||= { encoder:'', decoder:'', pack:'', best:null });
+const symBits = () => Math.max(1, Math.ceil(Math.log2(lv.sym.length)));
+const rawBits = () => (isMulti() ? lv.cases.reduce((s, d) => s + d.length, 0) : lv.data.length) * symBits();
+
+function openLevel(L) {
+  lv = L; last = null; live = null; tab = 'decoder'; caseIx = 0; measureNow();
+  $('lname').textContent = levelName(L);
+  ltab = 'data'; go('game'); renderSym(); renderLeftTab(); renderCase(); renderEditor(); renderResult();
+  showGuide(!save.opts.guideSeen); save.opts.guideSeen = true; persist();
+  $('code').focus();
+}
+const showSym = c => ({ ' ':'␣', '\n':'↵', '\t':'⇥' })[c] ?? c;
+function symRanges(sym) {   // 連續的一段寫成 A–Z，順序照編號
+  const kind = c => /^[0-9]$/.test(c) ? 1 : /^[A-Z]$/.test(c) ? 2 : /^[a-z]$/.test(c) ? 3 : 0;   // 只有數字、大寫、小寫寫成範圍
+  const cp = c => kind(c) ? c.codePointAt(0) + kind(c) * 1e6 : NaN, parts = [];
+  for (let i = 0, j; i < sym.length; i = j + 1) {
+    for (j = i; j + 1 < sym.length && cp(sym[j + 1]) === cp(sym[j]) + 1; ) j++;
+    parts.push(j - i >= 2 ? `${showSym(sym[i])}–${showSym(sym[j])}` : sym.slice(i, j + 1).map(showSym).join(' '));
+  }
+  return parts.join(' ');
+}
+function renderSym() {   // 題目免費給的符號表：總數和範圍
+  $('symList').innerHTML = `<b>${lv.sym.length}</b> ${t('symbols')}\n\n`;
+  $('symList').append(symRanges(lv.sym));
+}
+function progress() {
+  let stars = 0, cleared = 0;
+  for (const L of Object.values(LEVELS).flat()) { const k = starCount(L, bestOf(L)); stars += k; if (k) cleared++; }
+  return { stars, cleared };
+}
+function cleared(L) { return starCount(L, bestOf(L)) > 0; }
+function lockOf(g, p = progress()) {   // 還沒解鎖時回傳 [訊息, 替換值...]
+  if ((g.stars ?? 0) > p.stars) return ['needStars', g.stars, p.stars];
+  if ((g.cleared ?? 0) > p.cleared) return ['needClear', g.cleared, p.cleared];
+  if (g.chapter && !LEVELS[g.chapter].every(L => L.challenge || cleared(L))) return ['needChapter', g.chapter];
+  if (g.level) { const L = Object.values(LEVELS).flat().find(L => L.id === g.level); if (!cleared(L)) return ['needLevel', levelName(L)]; }
+  return null;
+}
+function renderGuide() {   // 每一頁都列在目錄；還沒解鎖的點進去寫要多少星（或過幾題）
+  const p = progress();
+  if (!GUIDE.some(g => g.id === save.opts.guidePage)) save.opts.guidePage = GUIDE[0].id;
+  $('toc').innerHTML = '';
+  for (const g of GUIDE) {
+    if (g.group) { const h = document.createElement('h3'); h.textContent = g.group[save.opts.lang]; $('toc').append(h); }
+    const b = document.createElement('button'); b.textContent = g[save.opts.lang].title;
+    b.setAttribute('aria-current', g.id === save.opts.guidePage); if (lockOf(g, p)) b.className = 'locked';
+    b.onclick = () => { save.opts.guidePage = g.id; persist(); renderGuide(); $('page').scrollTop = 0; };
+    $('toc').append(b);
+  }
+  const g = GUIDE.find(g => g.id === save.opts.guidePage), c = g[save.opts.lang], lock = lockOf(g, p);
+  $('page').innerHTML = `<h2></h2>${lock ? '<p class="lock"></p>' : c.body}`; $('page').querySelector('h2').textContent = c.title;
+  if (lock) $('page').querySelector('.lock').textContent = t(lock[0]).replace('{n}', lock[1]).replace('{have}', lock[2]);
+}
+function showGuide(on) {
+  $('manual').hidden = !on; $('game').classList.toggle('reading', on); $('guideBtn').setAttribute('aria-pressed', on);
+  if (on) renderGuide(); else $('code').focus();
+}
+$('guideBtn').onclick = () => showGuide($('manual').hidden);
+let ltab = 'data';
+function renderLeftTab() {
+  $('target').hidden = ltab !== 'data'; $('symList').hidden = ltab !== 'symbols'; if (lv) $('caseNav').hidden = !isMulti() || ltab !== 'data';
+  document.querySelectorAll('[data-ltab]').forEach(b => b.setAttribute('aria-selected', b.dataset.ltab === ltab));
+}
+document.querySelectorAll('[data-ltab]').forEach(b => b.onclick = () => { ltab = b.dataset.ltab; renderLeftTab(); });
+function renderCase() {
+  const nav = $('caseNav'); nav.hidden = !isMulti() || ltab !== 'data'; nav.innerHTML = '';
+  if (isMulti()) lv.cases.forEach((_, k) => {
+    const b = document.createElement('button'); b.textContent = k + 1; b.setAttribute('aria-current', k === caseIx);
+    b.onclick = () => { caseIx = k; renderCase(); }; nav.append(b);
+  });
+  renderOutput();
+}
+
+function renderEditor() {
+  const s = slot(), gen = tab === 'decoder' && last?.generated != null;
+  $('code').value = gen ? last.generated : s[tab];
+  $('code').readOnly = gen;
+  document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
+  renderGutter();
+}
+function renderGutter() {
+  const n = $('code').value.split('\n').length, per = tab === 'decoder' && (live?.per ?? last?.per), caseLabels = tab === 'pack' && isMulti();
+  let g = '', b = '';
+  for (let i = 1; i <= n; i++) {
+    const label = caseLabels ? (i === 1 ? t('shared') : i - 1) : i;
+    g += (last?.line === i && last.stage === tab ? `<span class="err">${label}</span>` : label) + '\n';
+    b += (per && per[i] ? per[i] : '') + '\n';
+  }
+  $('gutter').innerHTML = g; $('bits').textContent = b; $('bits').hidden = !per;
+  syncScroll();
+}
+function syncScroll() { $('gutter').scrollTop = $('bits').scrollTop = $('code').scrollTop; }
+// 輸出和 data 做 diff（Myers）：一樣的亮金色；data 有輸出沒有的紅字劃線，輸出多出來的紅底
+function myers(A, B, maxD) {
+  const N = A.length, M = B.length, off = maxD + 1, trace = [];
+  const V = new Int32Array(2 * maxD + 3);
+  for (let d = 0; d <= maxD; d++) {
+    trace.push(V.slice());   // ponytail: 每一步整份複製，記憶體 O(maxD²)；maxD 1000 約 8 MB
+    for (let k = -d; k <= d; k += 2) {
+      let x = k === -d || (k !== d && V[off + k - 1] < V[off + k + 1]) ? V[off + k + 1] : V[off + k - 1] + 1, y = x - k;
+      while (x < N && y < M && A[x] === B[y]) { x++; y++; }
+      V[off + k] = x;
+      if (x >= N && y >= M) {   // 倒著走回去
+        const ops = [];
+        for (let e = d; e > 0; e--) {
+          const W = trace[e], kk = x - y;
+          const pk = kk === -e || (kk !== e && W[off + kk - 1] < W[off + kk + 1]) ? kk + 1 : kk - 1;
+          const px = W[off + pk], py = px - pk;
+          while (x > px && y > py) ops.push(['=', A[--x]]), y--;
+          if (pk === kk + 1) ops.push(['+', B[--y]]); else ops.push(['-', A[--x]]);
+        }
+        while (x > 0) ops.push(['=', A[--x]]);
+        return ops.reverse();
+      }
+    }
+  }
+  return null;   // 差太多就不細比
+}
+function diffOps(a, b) {
+  let p = 0; while (p < a.length && p < b.length && a[p] === b[p]) p++;
+  let q = 0; while (q < a.length - p && q < b.length - p && a[a.length - 1 - q] === b[b.length - 1 - q]) q++;
+  const A = a.slice(p, a.length - q), B = b.slice(p, b.length - q);
+  const mid = myers(A, B, 1000) || [['-', A], ['+', B]];
+  const ops = [];
+  for (const [t, c] of [['=', a.slice(0, p)], ...mid, ['=', a.slice(a.length - q)]]) {
+    if (!c) continue;
+    if (ops.length && ops[ops.length - 1][0] === t) ops[ops.length - 1][1] += c; else ops.push([t, c]);
+  }
+  return ops;
+}
+function renderOutput() {
+  const d = caseData(caseIx), out = last?.outputs?.[caseIx], el = $('target');
+  // 表格型資料（多行、每行不長）不折行，免得欄位被切開
+  el.classList.toggle('grid', d.includes('\n') && d.split('\n').every(l => l.length <= 100));
+  if (out == null) { el.textContent = d; return; }
+  el.textContent = '';
+  for (const [t, c] of diffOps(d, out)) {
+    const txt = t === '+' ? (c.length > 2000 ? c.slice(0, 2000) + '…' : c).replace(/\n/g, ' \n') : c;
+    el.append(Object.assign(document.createElement('span'), { className:{ '=':'hit', '-':'lack', '+':'miss' }[t], textContent:txt }));
+  }
+}
+// 編輯中即時算 decoder 和 pack 的大小；有 encoder 時 pack 要跑過才知道
+function measureNow() {
+  if (!measure || !lv) return;
+  const s = slot(); live = JSON.parse(measure(s.decoder, s.pack, isMulti(), lv.sym.length));
+  if (s.encoder.trim()) live.pack = last?.pack ?? null;
+}
+let measureTimer;
+function measureSoon() { clearTimeout(measureTimer); measureTimer = setTimeout(() => { measureNow(); renderSizes(); renderGutter(); }, 120); }
+function renderSizes() {
+  const src = live ?? last, prog = src?.program, pack = live ? live.pack : last?.pack;
+  const total = prog != null && pack != null ? prog + pack : null;
+  // decoder 只算自己寫的程式（和每行的數字對得上）；用到的函式庫另列一行
+  const lib = Object.entries(src?.libs ?? {});
+  const libBits = lib.reduce((a, [, v]) => a + v, 0);
+  $('sprog').textContent = fmt(prog == null ? null : prog - libBits); $('spack').textContent = fmt(pack);
+  document.querySelectorAll('.lib').forEach(el => el.hidden = !lib.length);
+  $('slib').textContent = fmt(libBits); $('slib').title = lib.map(([k, v]) => `${k} ${v}`).join('\n');
+  $('total').innerHTML = total == null ? '—' : `${fmt(total)} <small>bits</small>`;
+}
+function renderResult() {
+  const r = last, total = r?.program != null ? r.program + r.pack : null;
+  renderSizes();
+  // 多筆時逐筆列出，再加總；跑到一半出錯的筆和後面的筆顯示 —
+  const rows = isMulti() ? lv.cases.map((_, k) => [k + 1, r?.caseSteps?.[k]]).concat([['total', r?.steps]]) : [['steps', r?.steps]];
+  $('stepList').innerHTML = rows.concat([['limit', lv.limit ?? STEP_LIMIT]]).map(([k, v]) => `<dt>${k}</dt><dd>${fmt(v)}</dd>`).join('');
+  const ok = r?.ok ? total : null;
+  $('stars').innerHTML = lv.stars.map((t, i) => {
+    const c = ok != null && t != null && ok <= t ? ' class="got"' : '';
+    return `<dt${c}><span class="stars">${'★'.repeat(i + 1)}</span></dt><dd${c}>${t == null ? '?' : fmt(t)}</dd>`;
+  }).join('') + `<dt>raw</dt><dd>${fmt(rawBits())}</dd>`;
+  renderOutput();
+  const msg = $('msg'); msg.className = ''; msg.textContent = '';
+  if (!r) return;
+  if (r.ok) { const k = starCount(lv, total); msg.className = 'good'; if (k) msg.innerHTML = starHTML(k); else msg.textContent = t('correct'); }
+  else { msg.className = 'bad'; msg.textContent = (r.line ? `${r.line}: ` : '') + r.error; }
+}
+function run() {
+  if (!judge || !lv) return;
+  const s = slot(), level = { sym:lv.sym, limit:lv.limit ?? STEP_LIMIT, ...(isMulti() ? { cases:lv.cases } : { data:lv.data }) };
+  $('msg').className = ''; $('msg').textContent = '…';
+  setTimeout(() => {
+    last = JSON.parse(judge(JSON.stringify(level), s.encoder, s.decoder, s.pack, save.opts.lang));
+    if (last.stage === 'program') last.stage = 'decoder';
+    if (last.per) last.per = Object.fromEntries(Object.entries(last.per).map(([k, v]) => [+k, v]));
+    if (last.ok) { const size = last.program + last.pack; if (s.best == null || size < s.best) { s.best = size; persist(); } }
+    if (last.stage) tab = last.stage;
+    if (last.case != null && isMulti()) { caseIx = last.case; renderCase(); }
+    measureNow(); renderEditor(); renderResult();
+  }, 0);
+}
+
+document.querySelectorAll('.backLevel').forEach(b => b.onclick = () => openChapter(chap));
+$('start').onclick = () => go('chapters');
+$('code').addEventListener('input', () => { if (!$('code').readOnly) { slot()[tab] = $('code').value; persist(); renderGutter(); measureSoon(); } });
+$('code').addEventListener('scroll', syncScroll);
+$('code').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); run(); }
+  else if ($('code').readOnly || e.metaKey || e.ctrlKey || e.altKey) return;
+  else if (e.key === 'Enter') {   // 沿用上一行的縮排，冒號結尾再多 4 格
+    const c = $('code'), line = c.value.slice(c.value.lastIndexOf('\n', c.selectionStart - 1) + 1, c.selectionStart);
+    const ind = line.match(/^ */)[0] + (/:\s*$/.test(line) ? '    ' : '');
+    e.preventDefault(); document.execCommand('insertText', false, '\n' + ind);
+  } else if (e.key === 'Backspace') {   // 在縮排裡一次退一層
+    const c = $('code'), line = c.value.slice(c.value.lastIndexOf('\n', c.selectionStart - 1) + 1, c.selectionStart);
+    if (c.selectionStart !== c.selectionEnd || !line || /[^ ]/.test(line)) return;
+    e.preventDefault(); c.selectionStart -= (line.length - 1) % 4 + 1; document.execCommand('delete');
+  }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Tab' && current === 'game' && !e.shiftKey && !document.querySelector('dialog[open]')) { e.preventDefault(); showGuide($('manual').hidden); return; }
+  if (e.key !== 'Escape') return;
+  if (document.querySelector('dialog[open]')) return;   // dialog 自己會關
+  if (current === 'game' && !$('manual').hidden) showGuide(false);
+  else if (current === 'game') { e.preventDefault(); $('pause').showModal(); }   // 不擋的話同一個 Esc 會馬上把它關掉
+  else if (current === 'settings' && fromGame) backToGame();
+  else if (current === 'chapter') go('chapters');
+  else if (current !== 'title') go('title');
+});
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; renderEditor(); });
+$('run').onclick = run;
+// Esc 在題目裡叫出暫停選單；從這裡進設定，返回時回到題目
+let fromGame = false;
+const leave = f => () => { $('pause').close(); f(); };
+$('resume').onclick = () => $('pause').close();
+const setBack = $('settings').querySelector('.back');
+const backToGame = () => { fromGame = false; setBack.textContent = t('backTitle'); go('game'); };
+$('pSettings').onclick = leave(() => { fromGame = true; setBack.textContent = t('backGame'); go('settings'); });
+$('pChapter').onclick = leave(() => openChapter(chap));
+$('pTitle').onclick = leave(() => go('title'));
+setBack.onclick = () => fromGame ? backToGame() : go('title');
+go('title');
+
+(async () => {
+  try {
+    const py = await loadPyodide();
+    py.runPython(await (await fetch('engine.py', { cache:'no-cache' })).text());
+    judge = py.globals.get('judge'); measure = py.globals.get('measure');
+    $('run').disabled = false;
+    if (lv) { measureNow(); renderResult(); renderGutter(); }
+  } catch (e) { $('msg').className = 'bad'; $('msg').textContent = e.message; }
+})();
+</script>
+</body>
+</html>
