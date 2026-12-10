@@ -23,7 +23,7 @@ button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
 #title .center { position:absolute; inset:0; display:grid; place-content:center; justify-items:center; gap:calc(56 * var(--u));
   background:radial-gradient(ellipse 50% 46% at 50% 50%, rgba(11,11,10,.95) 0%, rgba(11,11,10,.9) 60%, rgba(11,11,10,.6) 85%, rgba(11,11,10,0) 100%); }
 #title h1 { margin:0; font-family:"Iowan Old Style", Georgia, "Songti TC", "Noto Serif CJK TC", "Noto Serif TC", PMingLiU, serif; font-size:calc(56 * var(--u)); font-weight:600; letter-spacing:.2em; text-indent:.2em; text-align:center; }   /* text-indent 補回字距在字尾多出的空白，才會真的置中 */
-:lang(en) #title h1 { font-size:calc(42 * var(--u)); letter-spacing:.08em; text-indent:.08em; }   /* 英文標題 28 字，寬度壓在 1280 的七成左右 */
+:lang(en) #title h1 { font-size:min(calc(42 * var(--u)), 4vw); letter-spacing:.08em; text-indent:.08em; }   /* 英文標題 28 字，寬度壓在 1280 的七成左右 */
 #title nav { display:grid; gap:calc(6 * var(--u)); min-width:calc(280 * var(--u)); }
 #title nav button { border:1px solid transparent; font-size:calc(var(--fs) * var(--k) * 1.5); font-weight:600; letter-spacing:.24em; text-indent:.24em; padding:calc(14 * var(--u)) calc(24 * var(--u)); }
 #title nav button:hover { border-color:var(--line); }
@@ -44,7 +44,8 @@ button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
 .block .name { font-size:calc(18 * var(--u)); letter-spacing:.06em; }
 .block .line { color:var(--dim); min-height:1.5em; }   /* 沒有副標題的章節也空出一行，同一排的進度才對齊 */
 .block .prog { margin-top:auto; color:var(--gold); font-variant-numeric:tabular-nums; }
-.block:disabled .name, .block:disabled .prog { color:var(--line); }
+.block:disabled .name { color:var(--line); }
+.block:disabled .prog { color:var(--dim); }
 
 /* 一章的題目列表 */
 .chap { display:grid; grid-template-columns:minmax(calc(220 * var(--u)), 1fr) 2fr; gap:calc(48 * var(--u)); }
@@ -497,12 +498,12 @@ const anim = (() => {
 
 // ---------- 章節選單 ----------
 function chapterStars(ch) { const ls = levelsOf(ch); return [ls.reduce((s, L) => s + starCount(L, bestOf(L)), 0), ls.length * 3]; }
-const done = L => L.free ? bestOf(L) != null : starCount(L, bestOf(L)) > 0;   // 第零章不計分：輸出對過就算過
+const done = L => L.free ? bestOf(L) !== null : starCount(L, bestOf(L)) > 0;   // 第零章不計分：輸出對過就算過
 const doneText = ch => { const ls = levelsOf(ch); return `✓ ${ls.filter(done).length} / ${ls.length}`; };
 function gateOf(ch) {   // 還沒開放時回傳說明文字
   const g = ch.need; if (!g) return null;
   const have = (LEVELS[g.chapter] || []).filter(L => !L.challenge && done(L)).length;
-  return have >= g.cleared ? null : t('needCh').replace('{n}', g.cleared).replace('{c}', loc(CHAPTERS.find(c => c.id === g.chapter), 'num').replace(/^第|章$|Chapter /g, '')).replace('{have}', have);
+  return have >= g.cleared ? null : t('needCh').replace('{n}', g.cleared).replace('{c}', String(loc(CHAPTERS.find(c => c.id === g.chapter) ?? {}, 'num') ?? g.chapter).replace(/^第|章$|Chapter /g, '')).replace('{have}', have);
 }
 function renderChapters() {
   const grid = $('chapterGrid'); grid.innerHTML = ''; let got = 0, all = 0;
@@ -540,7 +541,8 @@ function openChapter(ch) {
       b.innerHTML = '<span class="n"></span><span></span><span class="stars"></span><span class="bits"></span>';
       b.children[0].textContent = label ? '' : i + 1;
       b.children[1].textContent = levelName(L);
-      b.children[2].innerHTML = L.free ? (best == null ? '' : '✓') : starHTML(starCount(L, best));
+      if (!L.free) b.children[2].innerHTML = starHTML(starCount(L, best));
+      else if (best !== null) b.children[2].textContent = '✓';
       b.children[3].textContent = best == null || L.free ? '' : fmt(best);
       b.onclick = () => openLevel(L);
       li.append(b); ol.append(li);
@@ -576,7 +578,15 @@ let lv = null, tab = 'decoder', judge = null, measure = null, live = null, last 
 const isMulti = () => !!lv.cases;
 const STEP_LIMIT = 5_000_000;   // 和 engine.py 一樣：decode 全部筆數的合計；題目可以用 limit 另訂
 const caseData = k => isMulti() ? lv.cases[k] : lv.data;
-const slot = () => (save.levels[lv.id] ||= { encoder:lv.enc ?? '', decoder:'', pack:'', best:null, ver:lv.ver });   // 有的題目先給好 encoder
+const OLD_ENC = { '0-7':'pack = []\nfor c in data:\n    for k in range(5):\n        pack.append((c >> (4 - k)) & 1)\n' };   // 沒記 encGiven 的舊存檔裡，題目當時給的 encoder
+const slot = () => {   // 有的題目先給好 encoder
+  const s = (save.levels[lv.id] ||= { encoder:lv.blanks ? '' : lv.enc ?? '', decoder:'', pack:'', best:null, ver:lv.ver, encGiven:lv.enc });
+  if (!lv.blanks && lv.enc && s.encGiven !== lv.enc) {   // 題目給的 encoder 改版了：玩家沒動過就換成新版，改過的不碰
+    if (s.encoder === (s.encGiven ?? OLD_ENC[lv.id])) s.encoder = lv.enc;
+    s.encGiven = lv.enc;
+  }
+  return s;
+};
 const symBits = () => Math.max(1, Math.ceil(Math.log2(lv.sym.length)));
 const rawBits = () => (isMulti() ? lv.cases.reduce((s, d) => s + d.length, 0) : lv.data.length) * symBits();
 
@@ -591,7 +601,7 @@ function openLevel(L) {
   if (L.guide && !slot().seen) { save.opts.guidePage = L.guide; slot().seen = true; showGuide(true); }   // 第零章第一次進來，翻到這題教的那一頁
   else showGuide(!save.opts.guideSeen);
   save.opts.guideSeen = true; persist();
-  $('code').focus();
+  if ($('manual').hidden) $('code').focus(); else $('toc').querySelector('[aria-current=true]')?.focus();   // 手冊蓋住編輯器時，焦點放在目錄
 }
 // 快速體驗：程式寫好一大半，空格是輸入框；填完就判定
 const MARK = '①②③④⑤';
