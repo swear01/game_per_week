@@ -12,8 +12,8 @@ def _cargo(): return ''.join(f'BAY {i + 1} {c}\n' for i, c in enumerate(CARGO))
 
 def _panels(): return ''.join(f'PANEL {r}{c} OK\n' for r in 'ABCDEF' for c in '12345678')
 
-WIND = [34, 31, 29, 33, 27, 22, 18, 15, 12, 9, 8, 11, 14, 19, 24, 28, 31, 36, 38, 35, 30, 26, 21, 17]   # 每小時的風速，30 以下才能發射
-def _weather(): return ''.join(f'{h:02d} WIND {w} {"GO" if w < 30 else "HOLD"}\n' for h, w in enumerate(WIND))
+WIND = [34, 31, 29, 33, 27, 22, 18, 15, 12, 9, 8, 11, 14, 19, 24, 28, 31, 36, 38, 35, 30, 26, 21, 17]   # 每小時的風速，30 以下（含 30）才能發射
+def _weather(): return ''.join(f'{h:02d} WIND {w} {"GO" if w <= 30 else "HOLD"}\n' for h, w in enumerate(WIND))
 
 TANKS = [('A', 'LIQUID OXYGEN'), ('B', 'LIQUID OXYGEN'), ('C', 'LIQUID HYDROGEN'), ('D', 'LIQUID HYDROGEN'), ('E', 'WATER'), ('F', 'NITROGEN')]
 def _fuel(): return ''.join(f'TANK {k}: {w}: FULL\n' for k, w in TANKS) + 'CORE: FUEL RODS: LOADED\n'
@@ -21,8 +21,10 @@ def _fuel(): return ''.join(f'TANK {k}: {w}: FULL\n' for k, w in TANKS) + 'CORE:
 NOTICE = 'ALL CREW TO THE PAD. HATCH CLOSES AT FIVE. LAUNCH AT SIX. GOOD LUCK.'
 def _countdown(): return ''.join(f'{n}\n' for n in range(10, 0, -1)) + 'LIFTOFF\n'
 
-# 題目給的 encoder：每個字的編號寫成 5 個 bits。玩家只要寫 decoder 把它讀回來
+# 題目給的 encoder：先用 10 個 bits 寫長度（照 read 那頁教的），再把每個字的編號寫成 5 個 bits。玩家只要寫 decoder 把它讀回來
 NOTICE_ENC = '''pack = []
+for k in range(10):
+    pack.append((len(data) >> (9 - k)) & 1)
 for c in data:
     for k in range(5):
         pack.append((c >> (4 - k)) & 1)
@@ -69,7 +71,7 @@ for h in range(24):
     if w >= 10:
         s = d[w // 10] + s
     data += d[h // 10] + d[h % 10] + ' WIND ' + s
-    if w < 30:
+    if w <= 30:
         data += ' GO\\n'
     else:
         data += ' HOLD\\n'""",
@@ -81,7 +83,8 @@ data += tank('C', 'LIQUID HYDROGEN') + tank('D', 'LIQUID HYDROGEN')
 data += tank('E', 'WATER') + tank('F', 'NITROGEN')
 data += 'CORE: FUEL RODS: LOADED\\n'""",
     '0-7': """data = []
-for i in range(len(pack) // 5):
+n = read(10)
+for i in range(n):
     data.append(read(5))""",
     '0-8': """d = '0123456789'
 data = '10\\n'
@@ -93,6 +96,7 @@ data += 'LIFTOFF\\n'""",
 def build():   # 給 make_levels.py：轉成 levels.js 的格式
     out = []
     for L in LEVELS:
+        if L.get('enc'): assert len(set(L['data'])) <= 32 and len(L['data']) < 1024, L['id']   # enc 每字 5 bits、長度 10 bits
         x = {'id': L['id'], 'name': L['name'], 'en': L['en'], 'sym': sorted(set(L['data'])), 'data': L['data'],
              'stars': [None, None, None], 'challenge': False, 'free': True}
         for k in ('guide', 'enc', 'outro', 'outroEn'):
