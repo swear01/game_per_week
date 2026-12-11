@@ -853,10 +853,11 @@ const drawing = (() => {
       const arm = new Path2D(); arm.moveTo(x, y);
       g.lineWidth = 1 / k; g.strokeStyle = color('--line');
       for (const [f, r, a] of circles) {
+        g.globalAlpha = Math.min(.5, r / 120);   // 圓圈只當背景：大圓淡，小圓更淡，疊在筆尖也不搶線
         g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.stroke();
         const q = 2 * Math.PI * (f * t + a) / n; x += r * Math.cos(q); y += r * Math.sin(q); arm.lineTo(x, y);
       }
-      g.strokeStyle = color('--dim'); g.stroke(arm);
+      g.globalAlpha = .6; g.strokeStyle = color('--dim'); g.stroke(arm); g.globalAlpha = 1;
     }
     g.lineWidth = 2 / k; g.lineJoin = 'round'; g.strokeStyle = color('--gold'); g.beginPath();
     for (let i = 0; i < Math.min(n, Math.floor(t) + 1); i++) g.lineTo(...pts[i]);
