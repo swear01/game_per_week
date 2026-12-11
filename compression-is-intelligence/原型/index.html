@@ -867,7 +867,7 @@ const drawing = (() => {
   }
   function frame(now) {
     t0 ??= now; u = Math.min(1, (now - t0) / (SECS * 1000)); paint();
-    if (u < 1) raf = requestAnimationFrame(frame);
+    if (u < 1) raf = requestAnimationFrame(frame); else $('msg').style.visibility = '';   // 畫完才說結尾那句
   }
   new ResizeObserver(paint).observe(cv);
   return {
@@ -877,10 +877,10 @@ const drawing = (() => {
       o = L.draw.o; circles = [...L.draw.k].sort((a, b) => b[1] - a[1]);   // 大圓疊在下面
       cv.setAttribute('aria-label', L.draw[save.opts.lang]);
       cancelAnimationFrame(raf); t0 = undefined;
-      if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) { u = 0; raf = requestAnimationFrame(frame); }
-      else { u = 1; paint(); }   // 關掉動畫就直接看畫好的圖
+      if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) { u = 0; raf = requestAnimationFrame(frame); $('msg').style.visibility = 'hidden'; }
+      else { u = 1; paint(); $('msg').style.visibility = ''; }   // 關掉動畫就直接看畫好的圖
     },
-    stop() { cancelAnimationFrame(raf); },
+    stop() { cancelAnimationFrame(raf); $('msg').style.visibility = ''; },
   };
 })();
 function showDraw(on) {
