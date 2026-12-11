@@ -674,6 +674,7 @@ function progress() {
 }
 function cleared(L) { return starCount(L, bestOf(L)) > 0; }
 function lockOf(g, p = progress()) {   // 還沒解鎖時回傳 [訊息, 替換值...]
+  if (quickMode) return null;   // 快速體驗全部開放，跟章節一樣
   if ((g.stars ?? 0) > p.stars) return ['needStars', g.stars, p.stars];
   if ((g.cleared ?? 0) > p.cleared) return ['needClear', g.cleared, p.cleared];
   if (g.chapter && !LEVELS[g.chapter].every(L => L.challenge || cleared(L))) return ['needChapter', g.chapter];

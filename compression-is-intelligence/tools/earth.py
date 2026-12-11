@@ -36,7 +36,7 @@ def _resample(p, n):
     out, j = [], 0
     for i in range(n):
         s = d[-1] * i / n
-        while d[j + 1] < s or d[j + 1] == d[j]: j += 1
+        while j < len(d) - 2 and (d[j + 1] < s or d[j + 1] == d[j]): j += 1
         f = (s - d[j]) / (d[j + 1] - d[j]); a, b = p[j], p[j + 1]
         out.append(complex(a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])))
     return out
