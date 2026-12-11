@@ -831,7 +831,7 @@ function renderResult() {
     return `<dt${c}><span class="stars">${'★'.repeat(i + 1)}</span></dt><dd${c}>${t == null ? '?' : fmt(t)}</dd>`;
   }).join('') + `<dt>raw</dt><dd>${fmt(rawBits())}</dd>`;
   renderOutput();
-  const msg = $('msg'); msg.className = ''; msg.textContent = '';
+  const msg = $('msg'); msg.className = ''; msg.textContent = ''; msg.style.visibility = '';   // 畫圖動畫只在 showDraw 時才藏起結尾句
   if (!r) return;
   if (r.ok && lv.free) { msg.className = 'good'; msg.textContent = (save.opts.lang === 'en' ? lv.outroEn : lv.outro) || t('correct'); }
   else if (r.ok) { const k = starCount(lv, total); msg.className = 'good'; if (k) msg.innerHTML = starHTML(k); else msg.textContent = t('correct'); }
