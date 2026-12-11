@@ -10,24 +10,54 @@ RICE = 3
 SYM = [chr(0x4E00 + i) for i in range(1024)]   # 座標 0..1023，一個座標一個符號
 
 
-# ---- 畫：發射台上的火箭，看台上一家三口揮手。一筆、封閉 ----
+# ---- 畫：小美畫的。背影：媽媽抱著阿哲、牽著小美，看著天上一道煙拉到一個小點。一筆、封閉 ----
+# 從天上的小點起筆，最後一筆沿著煙爬回小點收尾：那個點就是船。
 def _ring(cx, cy, r, a0, a1, n=16):
     return [(cx + r * math.cos(math.radians(a0 + (a1 - a0) * i / n)), cy + r * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]
 
-def _person(cx, base, h):   # 從左腳走一圈到左腳：左手垂著，右手舉起來揮
-    s = h / 300
-    P = lambda *q: [(cx + x * s, base + y * s) for x, y in q]
-    return (P((-55, 0), (-48, -90), (-62, -175), (-110, -95), (-135, -105), (-90, -190), (-23, -195))
-            + _ring(cx, base - 245 * s, 55 * s, 115, 425)
-            + P((23, -195), (70, -190), (115, -260), (105, -310), (130, -345), (150, -335), (165, -345), (160, -300), (145, -250), (85, -150), (62, -165),
-                (48, -90), (55, 0), (22, 0), (0, -75), (-22, 0), (-55, 0)))
+def _limb(a, b, w, hand):   # 手或腳：從 a 伸到 b，粗 w，末端一個圓（手掌、腳掌）；順時針繞一圈回到 a 的另一側
+    (ax, ay), (bx, by) = a, b
+    d = math.dist(a, b); ux, uy = (bx - ax) / d, (by - ay) / d; nx, ny = uy * w / 2, -ux * w / 2
+    t = math.degrees(math.atan2(uy, ux))
+    return [(ax + nx, ay + ny)] + _ring(bx, by, hand, t - 140, t + 140, 12) + [(ax - nx, ay - ny)]
+
+def _figure(cx, base, h, left, right, head_r, top):   # 小孩畫的人（背影）：三角形裙子、棒子腳、圓頭。left/right 是兩手的位置（None：沒有那隻手），top 畫頭（從左肩走到右肩）
+    s = h / 400
+    P = lambda x, y: (cx + x * s, base + y * s)
+    arm = lambda x, hand: _limb(P(x, -228), hand, 30 * s, 20 * s) if hand else []
+    return ([P(-40, 0), P(-40, -90), P(-110, -90)] + arm(-48, left) + top(P(0, -255 - head_r), head_r * s)
+            + arm(48, right) + [P(110, -90), P(40, -90), P(40, 0), P(14, 0), P(14, -90), P(-14, -90), P(-14, 0), P(40, 0)])
+
+def _mei(c, r):   # 小美：大大的圓頭
+    return _ring(*c, r, 115, 425, 24)
+
+def _mom(c, r):   # 媽媽：長頭髮披到肩下；右手抱著阿哲，阿哲一隻手指著天上
+    x, y = c; zx, zy, zr = x + r * 2.15, y + r * .35, r * .72     # 阿哲的頭
+    return ([(x - r * 1.1, y + r * 1.5), (x - r * 1.1, y)] + _ring(x, y, r * 1.1, 180, 345, 12) + [(x + r * 1.2, y + r * .9)]
+            + _ring(zx, zy, zr, 165, 400, 14)
+            + _limb((zx + zr * .75, zy + zr * 1.3), (zx + zr * 2.4, zy - zr * 1.9), zr * .55, zr * .36)
+            + [(zx + zr * 1.05, zy + zr * 2.9)]
+            + _limb((zx + zr * .5, zy + zr * 2.9), (zx + zr * .8, zy + zr * 4.5), zr * .8, zr * .4)
+            + [(zx - zr * .4, zy + zr * 3.0), (x + r * 1.55, y + r * 2.7)])
+
+def _plume(n=24):   # 煙：從發射台往上彎到小點，越高越細；回傳 (右緣由上往下, 左緣由下往上, 尖端)
+    P0, P1, P2 = (760, 745), (790, 360), (640, 130)
+    B = lambda t: tuple((1 - t) ** 2 * a + 2 * t * (1 - t) * b + t * t * c for a, b, c in zip(P0, P1, P2))
+    L, R = [], []
+    for i in range(n + 1):
+        t = i / n; (x, y), (x1, y1), (x2, y2) = B(t), B(t - .01), B(t + .01)
+        d = math.dist((x1, y1), (x2, y2)); nx, ny = -(y2 - y1) / d, (x2 - x1) / d; w = 3 + 26 * (1 - t) ** 1.6
+        L.append((x + nx * w, y + ny * w)); R.append((x - nx * w, y - ny * w))
+    return L[::-1], R, B(1)
 
 def drawing():
-    rocket = [(40, 800), (95, 800), (95, 690), (130, 640), (130, 330), (155, 260), (190, 200), (225, 260), (250, 330), (250, 640), (285, 690), (285, 800),
-              (235, 800), (215, 740), (165, 740), (145, 800), (95, 800)]
-    return (rocket + [(300, 800), (300, 660)]
-            + _person(440, 660, 290) + _person(635, 660, 230) + _person(850, 660, 290)
-            + [(1012, 660), (1012, 730), (300, 730), (300, 800), (40, 800)])
+    down, up, tip = _plume()
+    mei = _figure(160, 820, 300, (80, 545), (240, 545), 65, _mei)
+    mom = _figure(390, 820, 470, (255, 655), None, 45, _mom)
+    dot = (tip[0] - 12, tip[1] - 12)
+    return ([tip] + down + _ring(825, 765, 42, -125, 0, 6) + _ring(880, 790, 30, -100, 90, 8) + [(980, 820), (980, 852), (40, 852), (40, 820)]
+            + mei + mom + [(650, 820)] + _ring(655, 790, 30, 90, 280, 8) + _ring(700, 765, 42, 180, 305, 6) + up
+            + _ring(*dot, 17, 45, 405, 16))
 
 
 def _resample(p, n):
@@ -99,10 +129,10 @@ def build():   # 給 make_levels.py：轉成 levels.js 的格式
     out, _ = run_program(DECODER, bits, SYM)   # 題目的 data 就是地球的 decoder 解出來的點
     return {'id': '1-12', 'name': '地球的回信', 'en': 'A Reply from Earth', 'sym': SYM, 'data': ''.join(SYM[i] for i in out),
             'stars': [None, None, None], 'challenge': False, 'free': True,
-            'draw': {'o': o, 'k': circles, 'zh': '一筆畫：火箭旁邊，一家三口站在看台上揮手',
-                     'en': 'A one-line drawing: a family of three waving from the stands beside a rocket'},
+            'draw': {'o': o, 'k': circles, 'zh': '小美畫的一筆畫：媽媽抱著阿哲、牽著小美，三個人的背影望著天上一道煙，煙的盡頭是一個小點',
+                     'en': 'A one-line drawing by Xiaomei: from behind, Mom holds Azhe and Xiaomei\'s hand; they look up at a trail of smoke that ends in a small dot'},
             'dec': DECODER, 'blob': '\n'.join(''.join(map(str, bits[i:i + 64])) for i in range(0, len(bits), 64)),
-            'outro': '地球回信：我們在看。', 'outroEn': 'From Earth: we are watching.'}
+            'outro': '小美畫的。她說天上那個點是你們。', 'outroEn': 'Xiaomei drew it. She says the dot in the sky is all of you.'}
 
 
 if __name__ == '__main__':

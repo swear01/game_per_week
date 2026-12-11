@@ -831,7 +831,7 @@ function renderResult() {
     return `<dt${c}><span class="stars">${'★'.repeat(i + 1)}</span></dt><dd${c}>${t == null ? '?' : fmt(t)}</dd>`;
   }).join('') + `<dt>raw</dt><dd>${fmt(rawBits())}</dd>`;
   renderOutput();
-  const msg = $('msg'); msg.className = ''; msg.textContent = '';
+  const msg = $('msg'); msg.className = ''; msg.textContent = ''; msg.style.visibility = '';   // 畫圖動畫只在 showDraw 時才藏起結尾句
   if (!r) return;
   if (r.ok && lv.free) { msg.className = 'good'; msg.textContent = (save.opts.lang === 'en' ? lv.outroEn : lv.outro) || t('correct'); }
   else if (r.ok) { const k = starCount(lv, total); msg.className = 'good'; if (k) msg.innerHTML = starHTML(k); else msg.textContent = t('correct'); }
@@ -867,7 +867,7 @@ const drawing = (() => {
   }
   function frame(now) {
     t0 ??= now; u = Math.min(1, (now - t0) / (SECS * 1000)); paint();
-    if (u < 1) raf = requestAnimationFrame(frame);
+    if (u < 1) raf = requestAnimationFrame(frame); else $('msg').style.visibility = '';   // 畫完才說結尾那句
   }
   new ResizeObserver(paint).observe(cv);
   return {
@@ -877,10 +877,10 @@ const drawing = (() => {
       o = L.draw.o; circles = [...L.draw.k].sort((a, b) => b[1] - a[1]);   // 大圓疊在下面
       cv.setAttribute('aria-label', L.draw[save.opts.lang]);
       cancelAnimationFrame(raf); t0 = undefined;
-      if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) { u = 0; raf = requestAnimationFrame(frame); }
-      else { u = 1; paint(); }   // 關掉動畫就直接看畫好的圖
+      if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) { u = 0; raf = requestAnimationFrame(frame); $('msg').style.visibility = 'hidden'; }
+      else { u = 1; paint(); $('msg').style.visibility = ''; }   // 關掉動畫就直接看畫好的圖
     },
-    stop() { cancelAnimationFrame(raf); },
+    stop() { cancelAnimationFrame(raf); $('msg').style.visibility = ''; },
   };
 })();
 function showDraw(on) {
