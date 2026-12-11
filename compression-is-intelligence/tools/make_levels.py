@@ -118,7 +118,7 @@ MONKEY = open(f'{SP}/monkey.txt').read()   # secrets 產生一次後固定；沒
 LV1.append(lv('1-10', '來路不明的訊號', list("abcdefghijklmnopqrstuvwxyz .,'!?"), data=MONKEY,
               stars=[gz(MONKEY), 6170, 6016], limit=200_000))   # 一星 = gzip（比原檔還大）；三星 = 原封不動
 LV1.append(lv('1-11', '生日快樂', ['\n'], data='\n'))   # 資料在 multi/1-11.py
-LV1.append(lv('1-9', '背誦大賽逐字稿', list('0123456789.'), data=PI, stars=[3600, 1500, 927], challenge=True))
+LV1.append(lv('1-9', '圓周率背誦大賽', list('0123456789.'), data=PI, stars=[3600, 1500, 927], challenge=True))
 
 # ================= Chapter 2 =================
 r = random.Random(11)

@@ -42,10 +42,15 @@ button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
   border:1px solid var(--line); letter-spacing:normal; }
 .block .num { font-size:calc(11 * var(--u)); letter-spacing:.12em; color:var(--dim); }
 .block .name { font-size:calc(18 * var(--u)); letter-spacing:.06em; }
-.block .line { color:var(--dim); min-height:1.5em; }   /* 沒有副標題的章節也空出一行，同一排的進度才對齊 */
-.block .prog { margin-top:auto; color:var(--gold); font-variant-numeric:tabular-nums; }
+.block .prog { margin-top:auto; line-height:1.8; color:var(--gold); font-variant-numeric:tabular-nums; }
 .block:disabled .name { color:var(--line); }
 .block:disabled .prog { color:var(--dim); }
+.block .lock { width:calc(12 * var(--u)); height:calc(14 * var(--u)); fill:none; stroke:currentColor; stroke-width:1.4; vertical-align:-2px; margin-right:calc(10 * var(--u)); }
+.list li button:disabled { color:var(--line); }
+.list li button .lock { width:calc(12 * var(--u)); height:calc(14 * var(--u)); fill:none; stroke:var(--dim); stroke-width:1.4; }
+.pips { display:inline-flex; gap:calc(5 * var(--u)); vertical-align:middle; }
+.pips i { width:calc(10 * var(--u)); height:calc(10 * var(--u)); border:1px solid var(--dim); }
+.pips i.on { background:var(--gold); border-color:var(--gold); }
 
 /* 一章的題目列表 */
 .chap { display:grid; grid-template-columns:minmax(calc(220 * var(--u)), 1fr) 2fr; gap:calc(48 * var(--u)); }
@@ -59,7 +64,8 @@ button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
 .stars { color:var(--gold); font-size:calc(24 * var(--u)); line-height:1; letter-spacing:calc(2 * var(--u)); }
 #msg .stars { display:block; text-align:center; }
 .stars i { font-style:normal; color:var(--line); }
-#allStars .stars, #chapStars .stars, #chapterGrid .stars { font-size:calc(16 * var(--u)); vertical-align:-1px; }
+#allStars, #chapStars { font-size:calc(15 * var(--u)); }
+#allStars .stars, #chapStars .stars, #chapterGrid .stars { font-size:calc(18 * var(--u)); vertical-align:-1px; }
 #stars .stars { color:inherit; font-size:calc(18 * var(--u)); letter-spacing:calc(2 * var(--u)); }
 .list .bits { color:var(--dim); text-align:right; font-variant-numeric:tabular-nums; }
 
@@ -273,28 +279,28 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 <script>
 // ---------- 章節與設定 ----------
 const CHAPTERS = [
-  { id:'0', num:'第零章', name:'發射前', line:'', free:true,
+  { id:'0', num:'第零章', name:'發射前', free:true,
     intro:'發射場。\n一艘太空船在做最後的準備。\n\n你是來受訓的通訊員，\n幫基地把文件整理好送出去。\n\n在地上，線路不限量，\n這一章不算 bits。',
     en:{ num:'Chapter 0', name:'Before Launch',
       intro:'The launch site.\nA spacecraft is being readied.\n\nYou are a trainee comms officer,\nsending out the base\'s paperwork.\n\nOn the ground the line is unlimited,\nso this chapter counts no bits.' } },
-  { id:'1', num:'第一章', name:'通訊艙', line:'每個 bit 都要送回地球。',
+  { id:'1', num:'第一章', name:'通訊艙',
     intro:'鴻雁號。\n\n離地球兩億公里\n頻寬每秒 4,000 bits\n\n你是新來的通訊員。\n船長說：送出去以前，先讀懂它。',
-    en:{ num:'Chapter 1', name:'The Comms Room', line:'Every bit goes home to Earth.',
+    en:{ num:'Chapter 1', name:'The Comms Room',
       intro:'The Hongyan.\n\n200 million km from Earth\n4,000 bits a second\n\nYou are the new comms officer.\nThe captain says: before you send it, understand it.' } },
-  { id:'2', num:'第二章', name:'航行日誌', line:'前人留下的方法。', need:{ chapter:'1', cleared:8 },
+  { id:'2', num:'第二章', name:'航行日誌', need:{ cleared:8 },
     intro:'小行星帶。\n溫室的燈開始輪流開。\n\n離地球四億公里\n頻寬每秒 1,000 bits\n陽光剩地球的八分之一\n\n船長給你一疊舊筆記。\n地球上的人很早就遇過一樣的問題。',
-    en:{ num:'Chapter 2', name:'The Old Logs', line:'Methods left behind.',
+    en:{ num:'Chapter 2', name:'The Old Logs',
       intro:'The asteroid belt.\nThe greenhouse lamps now take turns.\n\n400 million km from Earth\n1,000 bits a second\nSunlight at one eighth of Earth\'s\n\nThe captain hands you a stack of old notes.\nPeople on Earth hit the same problems long ago.' } },
-  { id:'3', num:'第三章', name:'預言機', line:'猜得越準，要說的越少。', soon:true,
-    en:{ num:'Chapter 3', name:'The Oracle', line:'The better you guess, the less you say.' } },
-  { id:'4', num:'第四章', name:'望遠鏡', line:'', soon:true, en:{ num:'Chapter 4', name:'The Telescope' } },
-  { id:'5', num:'第五章', name:'船上的聲音', line:'', soon:true, en:{ num:'Chapter 5', name:'Sounds of the Ship' } },
+  { id:'3', num:'第三章', name:'預言機', soon:true,
+    en:{ num:'Chapter 3', name:'The Oracle' } },
+  { id:'4', num:'第四章', name:'望遠鏡', soon:true, en:{ num:'Chapter 4', name:'The Telescope' } },
+  { id:'5', num:'第五章', name:'船上的聲音', soon:true, en:{ num:'Chapter 5', name:'Sounds of the Ship' } },
 ];
 // 快速體驗：從標題畫面進，章節全部開放，每題開的是填空版（easy.js）；星數和正式的分開算
 let quickMode = false;
-const QUICK = { id:'quick', name:'快速體驗', line:'程式寫好了，只差幾個空格。',
+const QUICK = { id:'quick', name:'快速體驗',
     intro:'程式已經寫好一大半，\n你只要填進最關鍵的那幾格。\n\n填對了，右邊的 bits 掉下去；\n填錯了，左邊標出哪裡不對。',
-    en:{ name:'Quick Play', line:'The code is written. A few blanks are left.',
+    en:{ name:'Quick Play',
       intro:'Most of the program is already written.\nYou fill in the few pieces that matter.\n\nGet it right and the bits on the right drop;\nget it wrong and the left side shows where it breaks.' } };
 let easyReady = false;
 function easyLevels() {   // 快速體驗的題目借正式題目的資料
@@ -325,7 +331,7 @@ const STR = {
     wipe:'Erase', wiped:'Erased', cancel:'Cancel', wipeTitle:'Erase everything?',
     wipeBody:'Every star, every best score, and every encoder, decoder and pack you have written will be deleted. This cannot be undone.', small:'S', medium:'M', large:'L', on:'On', off:'Off',
     code:'Program', soon:'Coming soon', challenge:'Challenge',
-    correct:'Output correct', shared:'S', symbols:'symbols', needStars:'Unlocks at {n} ★. You have {have}.', needChapter:'Unlocks when every level of chapter {n} is cleared.', needLevel:'Unlocks when you clear “{n}”.', needClear:'Unlocks after {n} cleared levels. You have cleared {have}.', needCh:'Opens after {n} levels of chapter {c} ({have} so far)',
+    correct:'Output correct', shared:'S', symbols:'symbols', needStars:'Unlocks at {n} ★. You have {have}.', needChapter:'Unlocks when every level of chapter {n} is cleared.', needLevel:'Unlocks when you clear “{n}”.', needClear:'Unlocks at ✓ {n}. You have ✓ {have}.', needCh:'Opens at ✓ {n} (✓ {have} so far)',
     aboutText:`Each level gives you some data. Write a decoder that rebuilds it. Your score is the decoder's size plus the pack it reads; smaller is better.
 
 <b>Data sources</b>
@@ -342,7 +348,7 @@ Created by swear` },
     wipe:'清除', wiped:'已清除', cancel:'取消', wipeTitle:'全部清除？',
     wipeBody:'所有星星、最佳紀錄，還有你寫過的每一份 encoder、decoder、pack 都會刪掉，無法復原。', small:'小', medium:'中', large:'大', on:'開', off:'關',
     code:'程式', soon:'製作中', challenge:'挑戰',
-    correct:'輸出正確', shared:'共', symbols:'個符號', needStars:'要 {n} 顆星才會打開，你現在有 {have} 顆。', needChapter:'第 {n} 章的題目全部過關就會打開。', needLevel:'過了「{n}」就會打開。', needClear:'要過 {n} 題才會打開，你現在過了 {have} 題。', needCh:'第{c}章過 {n} 題後打開（已過 {have} 題）',
+    correct:'輸出正確', shared:'共', symbols:'個符號', needStars:'要 {n} 顆星才會打開，你現在有 {have} 顆。', needChapter:'第 {n} 章的題目全部過關就會打開。', needLevel:'過了「{n}」就會打開。', needClear:'累積 ✓ {n} 才會打開，你現在有 ✓ {have}。', needCh:'累積 ✓ {n} 後打開（現在 ✓ {have}）',
     aboutText:`每一題給一份資料。寫一支 decoder 把它還原出來；decoder 的大小加上它讀的 pack，越小越好。
 
 <b>資料來源</b>
@@ -365,7 +371,7 @@ const LEVEL_EN = {
   '1-8':'The Endless Download',
   '1-10':'A Signal from Nowhere',
   '1-11':'Happy Birthday',
-  '1-9':'The Recitation Contest',
+  '1-9':'The Pi Recitation Contest',
   '2-1':'Static on Ten Channels',
   '2-2':'An Email Attachment',
   '2-3':'Signs from Home',
@@ -507,12 +513,19 @@ const anim = (() => {
 // ---------- 章節選單 ----------
 function chapterStars(ch) { const ls = levelsOf(ch); return [ls.reduce((s, L) => s + starCount(L, bestOf(L)), 0), ls.filter(L => !L.free).length * 3]; }
 const done = L => L.free ? bestOf(L) !== null : starCount(L, bestOf(L)) > 0;   // 第零章不計分：輸出對過就算過
-const doneText = ch => { const ls = levelsOf(ch); return `✓ ${ls.filter(done).length} / ${ls.length}`; };
-function gateOf(ch) {   // 還沒開放時回傳說明文字
-  const g = ch.need; if (!g || quickMode) return null;
-  const have = (LEVELS[g.chapter] || []).filter(L => !L.challenge && !L.draw && done(L)).length;   // 劇情題按一下就過，不算
-  return have >= g.cleared ? null : t('needCh').replace('{n}', g.cleared).replace('{c}', String(loc(CHAPTERS.find(c => c.id === g.chapter) ?? {}, 'num') ?? g.chapter).replace(/^第|章$|Chapter /g, '')).replace('{have}', have);
+const doneText = ch => { const ls = levelsOf(ch).filter(L => !L.challenge && (ch.free || !L.free)); return `<span class="stars">✓</span> ${ls.filter(done).length} / ${ls.length}`; };
+// 計分章節同時列 ✓（過了幾題）和 ★；第零章是練習，只在章節裡面列 ✓
+const progHTML = (ch, sep = '　　') => { const [s, n] = chapterStars(ch); return ch.free ? doneText(ch) : `${doneText(ch)}${sep}<span class="stars">★</span> ${s} / ${n}`; };
+function gateOf(ch) {   // 還沒開放時回傳 [要幾個 ✓, 現在有幾個]；✓ 是所有計分題累積過關的題數
+  const g = ch.need; if (!g || quickMode) return null;   // 章節門檻只用 cleared（累積幾個 ✓）
+  const have = progress().cleared;
+  return have >= g.cleared ? null : [g.cleared, have];
 }
+// 鎖住的章節：一把鎖加一排格子，每過一題亮一格；文字留給讀螢幕的人
+const OPEN = 2;   // 每一章一開始開幾題
+const LOCK = '<svg class="lock" viewBox="0 0 12 14" aria-hidden="true"><path d="M3 6V4a3 3 0 0 1 6 0v2"/><rect x="1.5" y="6" width="9" height="7"/></svg>';
+const gateHTML = ([n, have]) => `${LOCK}<span class="pips" role="img" aria-label="${t('needCh').replace('{n}', n).replace('{have}', have)}">`
+  + Array.from({ length: n }, (_, i) => `<i${i < have ? ' class="on"' : ''}></i>`).join('') + '</span>';
 function renderChapters() {
   const grid = $('chapterGrid'); grid.innerHTML = ''; let got = 0, all = 0;
   const h = $('chapters').querySelector('h2'); h.dataset.i = quickMode ? 'quick' : 'chapters'; h.textContent = t(h.dataset.i);
@@ -521,12 +534,11 @@ function renderChapters() {
     const [s, n] = chapterStars(ch), gate = gateOf(ch); if (!ch.free) { got += s; all += n; }
     const b = document.createElement('button'); b.className = 'block';
     b.disabled = ch.soon || !levelsOf(ch).length || !!gate;
-    b.innerHTML = '<span class="num"></span><span class="name"></span><span class="line"></span><span class="prog"></span>';
-    b.children[0].textContent = loc(ch, 'num'); b.children[1].textContent = loc(ch, 'name'); b.children[2].textContent = loc(ch, 'line') || '';
-    if (ch.soon || !levelsOf(ch).length) b.children[3].textContent = t('soon');
-    else if (gate) b.children[3].textContent = gate;
-    else if (ch.free) b.children[3].textContent = doneText(ch);
-    else b.children[3].innerHTML = `<span class="stars">★</span> ${s} / ${n}`;
+    b.innerHTML = '<span class="num"></span><span class="name"></span><span class="prog"></span>';
+    b.children[0].textContent = loc(ch, 'num'); b.children[1].textContent = loc(ch, 'name');
+    if (ch.soon || !levelsOf(ch).length) b.children[2].textContent = t('soon');
+    else if (gate) b.children[2].innerHTML = gateHTML(gate);
+    else if (!ch.free) b.children[2].innerHTML = progHTML(ch, '<br>');
     b.onclick = () => openChapter(ch);
     grid.append(b);
   }
@@ -536,10 +548,13 @@ let chap = null;
 function openChapter(ch) {
   chap = ch;
   $('chapNum').textContent = [loc(ch, 'num'), loc(ch, 'name')].filter(Boolean).join('　');
-  const [s, n] = chapterStars(ch); $('chapStars').innerHTML = ch.free ? doneText(ch) : `<span class="stars">★</span> ${s} / ${n}`;
+  $('chapStars').innerHTML = progHTML(ch);
   $('chapIntro').textContent = [loc(ch, 'intro'), quickMode && loc(QUICK, 'intro')].filter(Boolean).join('\n\n');
   const list = $('chapList'); list.innerHTML = '';
   const groups = [['', levelsOf(ch).filter(L => !L.challenge)], [t('challenge'), levelsOf(ch).filter(L => L.challenge)]];
+  // 題目照順序開：一開始開 OPEN 題，每過一題多開 2 題（挑戰題排在最後）；快速體驗全開
+  const order = groups.flatMap(g => g[1]), main = order.filter(L => !L.challenge && (ch.free || !L.free));
+  const open = quickMode ? order.length : OPEN + 2 * main.filter(done).length, reward = main.every(done);   // 劇情題（1-12）是整章的獎勵：主線全過才開
   for (const [label, ls] of groups) {
     if (!ls.length) continue;
     if (label) { const h = document.createElement('h3'); h.className = 'label'; h.textContent = label; list.append(h); }
@@ -547,12 +562,13 @@ function openChapter(ch) {
     ls.forEach((L, i) => {
       const best = bestOf(L), li = document.createElement('li'), b = document.createElement('button');
       b.innerHTML = '<span class="n"></span><span></span><span class="stars"></span><span class="bits"></span>';
-      b.children[0].textContent = label ? '' : i + 1;
+      b.children[0].textContent = label || (L.free && !ch.free) ? '' : i + 1;   // 劇情題（1-12）不編號，和 ✓ 的總數對得上
       b.children[1].textContent = levelName(L);
       if (!L.free) b.children[2].innerHTML = starHTML(starCount(L, best));
       else if (best !== null) b.children[2].textContent = '✓';
       b.children[3].textContent = best == null || L.free ? '' : fmt(best);
-      b.onclick = () => openLevel(L);
+      if (!quickMode && !done(L) && (L.free && !ch.free ? !reward : order.indexOf(L) >= open)) { b.disabled = true; b.children[2].innerHTML = LOCK; b.children[3].textContent = ''; }
+      else b.onclick = () => openLevel(L);
       li.append(b); ol.append(li);
     });
     list.append(ol);
@@ -669,7 +685,7 @@ function renderSym() {   // 題目免費給的符號表：總數和範圍
 }
 function progress() {
   let stars = 0, cleared = 0;
-  for (const L of Object.values(LEVELS).flat()) { const k = starCount(L, bestOf(L)); stars += k; if (k) cleared++; }
+  for (const L of Object.values(LEVELS).flat()) { const k = starCount(L, bestOf(L)); stars += k; if (k && !L.challenge) cleared++; }   // ✓ 只算主線題，和章節上的 ✓ 同一套
   return { stars, cleared };
 }
 function cleared(L) { return starCount(L, bestOf(L)) > 0; }
@@ -838,10 +854,11 @@ const drawing = (() => {
       const arm = new Path2D(); arm.moveTo(x, y);
       g.lineWidth = 1 / k; g.strokeStyle = color('--line');
       for (const [f, r, a] of circles) {
+        g.globalAlpha = Math.min(.5, r / 120);   // 圓圈只當背景：大圓淡，小圓更淡，疊在筆尖也不搶線
         g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.stroke();
         const q = 2 * Math.PI * (f * t + a) / n; x += r * Math.cos(q); y += r * Math.sin(q); arm.lineTo(x, y);
       }
-      g.strokeStyle = color('--dim'); g.stroke(arm);
+      g.globalAlpha = .6; g.strokeStyle = color('--dim'); g.stroke(arm); g.globalAlpha = 1;
     }
     g.lineWidth = 2 / k; g.lineJoin = 'round'; g.strokeStyle = color('--gold'); g.beginPath();
     for (let i = 0; i < Math.min(n, Math.floor(t) + 1); i++) g.lineTo(...pts[i]);

@@ -1,5 +1,5 @@
 // 說明書。解鎖條件：cleared = 過關（拿到一星）的題數、stars = 總星數、level = 過了某一題、chapter = 某一章一般題全部過關。
-// 函式庫一開始全部開放；價錢見 engine.py 的 LIBSRC／LIBCOST。
+// 現成的函式一開始全部能用；huffman、rice、gamma、copy 的說明頁和第二章一起打開。價錢見 engine.py 的 LIBSRC／LIBCOST。
 // 說明書的圖：直接產生 inline SVG，顏色跟著頁面的 CSS 變數走。
 const FIG = {
   screen(l) {
@@ -257,16 +257,16 @@ for c in data:
 <p>With several data sets, the encoder's data is a list of the sets, and pack needs one part per set.</p>` } },
 
   { id:'lang',
-    zh:{ title:'沒有的東西', body:`
-<p>內建函式只有 range、len、abs、min、max、int。函式庫有 read、huffman、rice、gamma、copy，用到才算錢。方法只有 <b>.append</b>。</p>
-<p>還有位元運算：&lt;&lt; &gt;&gt; &amp; | ^ ~。</p>
-<p>不能用：import、class、lambda、try、小數和 /、切片 x[a:b]、dict、set、f-string、print、global，也不能用底線開頭的名字。</p>` },
-    en:{ title:'What is missing', body:`
-<p>The only built-in functions are range, len, abs, min, max and int. The library has read, huffman, rice, gamma and copy, charged only when used. The only method is <b>.append</b>.</p>
-<p>Bit operations are there too: &lt;&lt; &gt;&gt; &amp; | ^ ~.</p>
-<p>Not allowed: import, class, lambda, try, decimals and /, slices x[a:b], dict, set, f-strings, print, global, and names that start with an underscore.</p>` } },
+    zh:{ title:'可以用的東西', body:`
+<p>現成的函式：range、len、abs、min、max、int 不用錢；read、huffman、rice、gamma、copy 用到才算錢。</p>
+<p>list 用 <b>.append</b> 加東西。</p>
+<p>位元運算：&lt;&lt; &gt;&gt; &amp; | ^ ~。</p>` },
+    en:{ title:'What you can use', body:`
+<p>Ready-made functions: range, len, abs, min, max and int are free; read, huffman, rice, gamma and copy are charged only when used.</p>
+<p>Add to a list with <b>.append</b>.</p>
+<p>Bit operations: &lt;&lt; &gt;&gt; &amp; | ^ ~.</p>` } },
 
-  { id:'read', group:{ zh:'讀 bits 和函式庫', en:'Bits and the library' },
+  { id:'read', group:{ zh:'讀 bits 和函式', en:'Bits and functions' },
     zh:{ title:'讀 pack', body:`
 <p>pack 是 0 和 1 的 list 時，用 <b>read(n)</b> 讀下 n 個 bits，當成一個數。每次呼叫都接著上次讀到的地方往後讀：</p>
 <pre>n = read(10)        # 先讀長度
@@ -274,7 +274,7 @@ data = []
 for i in range(n):
     data.append(read(5))</pre>
 ${FIG.bits('10111001', [[3, 'read(3) = 5'], [2, 'read(2) = 3']], true)}
-<p>read 是函式庫的一支，一開始就能用。函式庫不是白送的：用到哪一支，就照它的標準實作收錢，只收一次；跑的步數也和你自己寫一份一樣。read 是 <b>164 bits</b>，實作就是這樣：</p>
+<p>read 一開始就能用，但不是白送的：用到哪個現成的函式，就照它的標準實作收錢，只收一次；跑的步數也和你自己寫一份一樣。read 是 <b>164 bits</b>，實作就是這樣：</p>
 <pre>p = [0]
 def read(n):
     v = 0
@@ -290,7 +290,7 @@ data = []
 for i in range(n):
     data.append(read(5))</pre>
 ${FIG.bits('10111001', [[3, 'read(3) = 5'], [2, 'read(2) = 3']], true)}
-<p>read is part of the library, available from the start. The library isn't free: each function you use is charged once at the size of its standard implementation, and it runs for as many steps as your own copy would. read costs <b>164 bits</b>; this is its implementation:</p>
+<p>read is available from the start, but it isn't free: each ready-made function you use is charged once at the size of its standard implementation, and it runs for as many steps as your own copy would. read costs <b>164 bits</b>; this is its implementation:</p>
 <pre>p = [0]
 def read(n):
     v = 0
@@ -300,8 +300,8 @@ def read(n):
     return v</pre>
 <p>If that is too expensive, write a leaner one: once you def read yourself, yours is used and this charge goes away.</p>` } },
 
-  { id:'lib-huffman',
-    zh:{ title:'函式庫：huffman', body:`
+  { id:'lib-huffman', cleared:8,
+    zh:{ title:'函式：huffman', body:`
 <p><b>huffman(c, s)</b> 讀一個 Huffman 碼，回傳符號的編號。碼表用 JPEG 的寫法：c[L] 是碼長 L 的符號有幾個（c[0] 不用），s 是依碼長排好的符號；同樣長的碼照 s 的順序從小排到大。</p>
 <pre>c = [0, 1, 1, 2]      # 長 1 的 1 個、長 2 的 1 個、長 3 的 2 個
 s = [0, 1, 2, 3]      # A=0  B=10  C=110  D=111
@@ -319,7 +319,7 @@ ${FIG.tree()}
             return s[k + v]
         v -= c[L]
         k += c[L]</pre>` },
-    en:{ title:'Library: huffman', body:`
+    en:{ title:'Function: huffman', body:`
 <p><b>huffman(c, s)</b> reads one Huffman code and returns the symbol's index. The table is written the JPEG way: c[L] is how many symbols have code length L (c[0] is unused), and s lists the symbols in code-length order; codes of the same length go up in the order of s.</p>
 <pre>c = [0, 1, 1, 2]      # one of length 1, one of length 2, two of length 3
 s = [0, 1, 2, 3]      # A=0  B=10  C=110  D=111
@@ -338,8 +338,8 @@ ${FIG.tree()}
         v -= c[L]
         k += c[L]</pre>` } },
 
-  { id:'lib-rice',
-    zh:{ title:'函式庫：rice', body:`
+  { id:'lib-rice', cleared:8,
+    zh:{ title:'函式：rice', body:`
 <p><b>rice(k)</b> 讀一個 Rice 碼：先數有幾個 1（遇到 0 停），這是商 q；再讀 k 個 bits，這是餘數。回傳 q × 2<sup>k</sup> + 餘數。</p>
 <pre>rice(2)   # pack 是 1 1 0 0 1 → 2×4 + 1 = 9</pre>
 ${FIG.bits('11001', [[3, '兩個 1 → q = 2'], [2, '01 = 1']])}
@@ -349,7 +349,7 @@ ${FIG.bits('11001', [[3, '兩個 1 → q = 2'], [2, '01 = 1']])}
     while read(1):
         q += 1 &lt;&lt; k
     return q + read(k)</pre>` },
-    en:{ title:'Library: rice', body:`
+    en:{ title:'Function: rice', body:`
 <p><b>rice(k)</b> reads one Rice code: count the 1s until a 0 (that is the quotient q), then read k bits (the remainder). It returns q × 2<sup>k</sup> + remainder.</p>
 <pre>rice(2)   # pack 1 1 0 0 1 gives 2×4 + 1 = 9</pre>
 ${FIG.bits('11001', [[3, 'two 1s → q = 2'], [2, '01 = 1']])}
@@ -360,8 +360,8 @@ ${FIG.bits('11001', [[3, 'two 1s → q = 2'], [2, '01 = 1']])}
         q += 1 &lt;&lt; k
     return q + read(k)</pre>` } },
 
-  { id:'lib-gamma',
-    zh:{ title:'函式庫：gamma', body:`
+  { id:'lib-gamma', cleared:8,
+    zh:{ title:'函式：gamma', body:`
 <p><b>gamma()</b> 讀一個 Elias gamma 碼：先數有幾個 0（遇到 1 停），假設是 z 個；那個 1 和後面 z 個 bits 合起來就是答案。最小是 1。</p>
 <pre>gamma()   # pack 是 0 0 1 0 1 → 101 = 5</pre>
 ${FIG.bits('00101', [[2, '兩個 0 → z = 2'], [3, '101 = 5']])}
@@ -371,7 +371,7 @@ ${FIG.bits('00101', [[2, '兩個 0 → z = 2'], [3, '101 = 5']])}
     while not read(1):
         z += 1
     return (1 &lt;&lt; z) + read(z)</pre>` },
-    en:{ title:'Library: gamma', body:`
+    en:{ title:'Function: gamma', body:`
 <p><b>gamma()</b> reads one Elias gamma code: count the 0s until a 1 (say z of them); that 1 and the next z bits are the number. The smallest value is 1.</p>
 <pre>gamma()   # pack 0 0 1 0 1 gives 101 = 5</pre>
 ${FIG.bits('00101', [[2, 'two 0s → z = 2'], [3, '101 = 5']])}
@@ -382,8 +382,8 @@ ${FIG.bits('00101', [[2, 'two 0s → z = 2'], [3, '101 = 5']])}
         z += 1
     return (1 &lt;&lt; z) + read(z)</pre>` } },
 
-  { id:'lib-copy',
-    zh:{ title:'函式庫：copy', body:`
+  { id:'lib-copy', cleared:8,
+    zh:{ title:'函式：copy', body:`
 <p><b>copy(data, back, n)</b>：往回數 back 個，抄 n 個接到 data 後面。n 可以比 back 大，抄到的東西會接著被抄。data 要是 list。</p>
 <pre>data = [0, 1]
 copy(data, 2, 5)   # data 變成 [0, 1, 0, 1, 0, 1, 0]</pre>
@@ -392,7 +392,7 @@ ${FIG.copy()}
 <pre>def copy(data, back, n):
     for i in range(n):
         data.append(data[-back])</pre>` },
-    en:{ title:'Library: copy', body:`
+    en:{ title:'Function: copy', body:`
 <p><b>copy(data, back, n)</b> goes back back items and copies n of them onto the end of data. n may be larger than back: what was just copied gets copied again. data must be a list.</p>
 <pre>data = [0, 1]
 copy(data, 2, 5)   # data becomes [0, 1, 0, 1, 0, 1, 0]</pre>

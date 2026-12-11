@@ -4,7 +4,7 @@
 import os, sys, json, math, cmath
 
 N = 512          # 輸出幾個點（也是 cos 表的大小，角度用 0..N-1 表示）
-K = 48           # 正反各 K 個頻率，共 2K 個圓
+K = 96           # 正反各 K 個頻率，共 2K 個圓
 S = 1 << 20      # 定點數的 1
 RICE = 3
 SYM = [chr(0x4E00 + i) for i in range(1024)]   # 座標 0..1023，一個座標一個符號
