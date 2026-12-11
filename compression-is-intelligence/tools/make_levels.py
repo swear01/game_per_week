@@ -254,6 +254,9 @@ for fn in ('ch1', 'ch2a', 'ch2b'):
     for L in LV1 + LV2:
         if L['id'] in S: L['stars'] = S[L['id']]
         if L['id'] in lim: L['limit'] = LIMIT_FIX.get(L['id'], lim[L['id']])
+from earth import build as earth_build
+LV1.append(earth_build())   # 1-12：劇情題，不計分
+LV1[-1]['gzip'] = gz(LV1[-1]['data'])
 # 資料的指紋：資料換了，舊的最佳成績就不算數（index.html 比對 ver）
 import hashlib
 for L in LV1 + LV2: L['ver'] = hashlib.sha1(json.dumps([L['sym'], L.get('data'), L.get('cases')], ensure_ascii=False).encode()).hexdigest()[:8]
