@@ -517,7 +517,7 @@ const doneText = ch => { const ls = levelsOf(ch).filter(L => !L.challenge && (ch
 // 計分章節同時列 ✓（過了幾題）和 ★；第零章是練習，只在章節裡面列 ✓
 const progHTML = (ch, sep = '　　') => { const [s, n] = chapterStars(ch); return ch.free ? doneText(ch) : `${doneText(ch)}${sep}<span class="stars">★</span> ${s} / ${n}`; };
 function gateOf(ch) {   // 還沒開放時回傳 [要幾個 ✓, 現在有幾個]；✓ 是所有計分題累積過關的題數
-  const g = ch.need; if (g?.cleared == null || quickMode) return null;
+  const g = ch.need; if (!g || quickMode) return null;   // 章節門檻只用 cleared（累積幾個 ✓）
   const have = progress().cleared;
   return have >= g.cleared ? null : [g.cleared, have];
 }
@@ -553,7 +553,8 @@ function openChapter(ch) {
   const list = $('chapList'); list.innerHTML = '';
   const groups = [['', levelsOf(ch).filter(L => !L.challenge)], [t('challenge'), levelsOf(ch).filter(L => L.challenge)]];
   // 題目照順序開：一開始開 OPEN 題，每過一題多開 2 題（挑戰題排在最後）；快速體驗全開
-  const order = groups.flatMap(g => g[1]), open = quickMode ? order.length : OPEN + 2 * order.filter(done).length;
+  const order = groups.flatMap(g => g[1]), main = order.filter(L => !L.challenge && (ch.free || !L.free));
+  const open = quickMode ? order.length : OPEN + 2 * main.filter(done).length, reward = main.every(done);   // 劇情題（1-12）是整章的獎勵：主線全過才開
   for (const [label, ls] of groups) {
     if (!ls.length) continue;
     if (label) { const h = document.createElement('h3'); h.className = 'label'; h.textContent = label; list.append(h); }
@@ -561,12 +562,12 @@ function openChapter(ch) {
     ls.forEach((L, i) => {
       const best = bestOf(L), li = document.createElement('li'), b = document.createElement('button');
       b.innerHTML = '<span class="n"></span><span></span><span class="stars"></span><span class="bits"></span>';
-      b.children[0].textContent = label ? '' : i + 1;
+      b.children[0].textContent = label || (L.free && !ch.free) ? '' : i + 1;   // 劇情題（1-12）不編號，和 ✓ 的總數對得上
       b.children[1].textContent = levelName(L);
       if (!L.free) b.children[2].innerHTML = starHTML(starCount(L, best));
       else if (best !== null) b.children[2].textContent = '✓';
       b.children[3].textContent = best == null || L.free ? '' : fmt(best);
-      if (order.indexOf(L) >= open && !done(L)) { b.disabled = true; b.children[2].innerHTML = LOCK; b.children[3].textContent = ''; }
+      if (!quickMode && !done(L) && (L.free && !ch.free ? !reward : order.indexOf(L) >= open)) { b.disabled = true; b.children[2].innerHTML = LOCK; b.children[3].textContent = ''; }
       else b.onclick = () => openLevel(L);
       li.append(b); ol.append(li);
     });
