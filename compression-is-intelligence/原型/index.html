@@ -371,7 +371,7 @@ const LEVEL_EN = {
   '1-8':'The Endless Download',
   '1-10':'A Signal from Nowhere',
   '1-11':'Happy Birthday',
-  '1-9':'The Recitation Contest',
+  '1-9':'The Pi Recitation Contest',
   '2-1':'Static on Ten Channels',
   '2-2':'An Email Attachment',
   '2-3':'Signs from Home',
@@ -513,11 +513,11 @@ const anim = (() => {
 // ---------- 章節選單 ----------
 function chapterStars(ch) { const ls = levelsOf(ch); return [ls.reduce((s, L) => s + starCount(L, bestOf(L)), 0), ls.filter(L => !L.free).length * 3]; }
 const done = L => L.free ? bestOf(L) !== null : starCount(L, bestOf(L)) > 0;   // 第零章不計分：輸出對過就算過
-const doneText = ch => { const ls = levelsOf(ch).filter(L => !L.challenge); return `<span class="stars">✓</span> ${ls.filter(done).length} / ${ls.length}`; };
+const doneText = ch => { const ls = levelsOf(ch).filter(L => !L.challenge && (ch.free || !L.free)); return `<span class="stars">✓</span> ${ls.filter(done).length} / ${ls.length}`; };
 // 計分章節同時列 ✓（過了幾題）和 ★；第零章是練習，只在章節裡面列 ✓
 const progHTML = (ch, sep = '　　') => { const [s, n] = chapterStars(ch); return ch.free ? doneText(ch) : `${doneText(ch)}${sep}<span class="stars">★</span> ${s} / ${n}`; };
 function gateOf(ch) {   // 還沒開放時回傳 [要幾個 ✓, 現在有幾個]；✓ 是所有計分題累積過關的題數
-  const g = ch.need; if (!g || quickMode) return null;
+  const g = ch.need; if (g?.cleared == null || quickMode) return null;
   const have = progress().cleared;
   return have >= g.cleared ? null : [g.cleared, have];
 }
@@ -684,7 +684,7 @@ function renderSym() {   // 題目免費給的符號表：總數和範圍
 }
 function progress() {
   let stars = 0, cleared = 0;
-  for (const L of Object.values(LEVELS).flat()) { const k = starCount(L, bestOf(L)); stars += k; if (k) cleared++; }
+  for (const L of Object.values(LEVELS).flat()) { const k = starCount(L, bestOf(L)); stars += k; if (k && !L.challenge) cleared++; }   // ✓ 只算主線題，和章節上的 ✓ 同一套
   return { stars, cleared };
 }
 function cleared(L) { return starCount(L, bestOf(L)) > 0; }

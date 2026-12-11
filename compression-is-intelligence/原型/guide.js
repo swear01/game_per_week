@@ -319,7 +319,7 @@ ${FIG.tree()}
             return s[k + v]
         v -= c[L]
         k += c[L]</pre>` },
-    en:{ title:'Library: huffman', body:`
+    en:{ title:'Function: huffman', body:`
 <p><b>huffman(c, s)</b> reads one Huffman code and returns the symbol's index. The table is written the JPEG way: c[L] is how many symbols have code length L (c[0] is unused), and s lists the symbols in code-length order; codes of the same length go up in the order of s.</p>
 <pre>c = [0, 1, 1, 2]      # one of length 1, one of length 2, two of length 3
 s = [0, 1, 2, 3]      # A=0  B=10  C=110  D=111
@@ -349,7 +349,7 @@ ${FIG.bits('11001', [[3, '兩個 1 → q = 2'], [2, '01 = 1']])}
     while read(1):
         q += 1 &lt;&lt; k
     return q + read(k)</pre>` },
-    en:{ title:'Library: rice', body:`
+    en:{ title:'Function: rice', body:`
 <p><b>rice(k)</b> reads one Rice code: count the 1s until a 0 (that is the quotient q), then read k bits (the remainder). It returns q × 2<sup>k</sup> + remainder.</p>
 <pre>rice(2)   # pack 1 1 0 0 1 gives 2×4 + 1 = 9</pre>
 ${FIG.bits('11001', [[3, 'two 1s → q = 2'], [2, '01 = 1']])}
@@ -371,7 +371,7 @@ ${FIG.bits('00101', [[2, '兩個 0 → z = 2'], [3, '101 = 5']])}
     while not read(1):
         z += 1
     return (1 &lt;&lt; z) + read(z)</pre>` },
-    en:{ title:'Library: gamma', body:`
+    en:{ title:'Function: gamma', body:`
 <p><b>gamma()</b> reads one Elias gamma code: count the 0s until a 1 (say z of them); that 1 and the next z bits are the number. The smallest value is 1.</p>
 <pre>gamma()   # pack 0 0 1 0 1 gives 101 = 5</pre>
 ${FIG.bits('00101', [[2, 'two 0s → z = 2'], [3, '101 = 5']])}
@@ -392,7 +392,7 @@ ${FIG.copy()}
 <pre>def copy(data, back, n):
     for i in range(n):
         data.append(data[-back])</pre>` },
-    en:{ title:'Library: copy', body:`
+    en:{ title:'Function: copy', body:`
 <p><b>copy(data, back, n)</b> goes back back items and copies n of them onto the end of data. n may be larger than back: what was just copied gets copied again. data must be a list.</p>
 <pre>data = [0, 1]
 copy(data, 2, 5)   # data becomes [0, 1, 0, 1, 0, 1, 0]</pre>

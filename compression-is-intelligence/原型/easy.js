@@ -517,7 +517,7 @@ for d in data:
     pack.append(p)
 ` },
 
-  { id:'e1-9', from:'1-9', name:'背誦大賽逐字稿', en:'The Recitation Contest', limit:400000,
+  { id:'e1-9', from:'1-9', name:'圓周率背誦大賽', en:'The Pi Recitation Contest', limit:400000,
     hint:{ zh:'這串數字大概在哪裡看過？有什麼公式能一直算出它的下一位？\n多算幾位，才能保證前 1000 位沒有被截尾影響？',
            en:'Where have you seen this string of digits? Is there a formula that keeps producing the next digit?\nHow many extra digits do you compute so truncation cannot touch the first 1000?' },
     stars:[534, 534, 532],
