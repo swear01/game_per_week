@@ -20,6 +20,8 @@ make test
 
 **Minecraft 自製 mod／資源包**已獨立為 [swear01/diy_minecraft_mods](https://github.com/swear01/diy_minecraft_mods)（本 repo 不再包含該目錄）。
 
+**小即是曉 Compression is Comprehension**（原 `compression-is-intelligence/`）已獨立為 [swear01/compression-is-comprehension](https://github.com/swear01/compression-is-comprehension)，歷史一起搬過去，線上玩：https://swear01.github.io/compression-is-comprehension/
+
 各子資料夾內有各自的 `.gitignore`（Unity／Python）。
 
 ## 本機開發簡註
