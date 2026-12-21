@@ -169,13 +169,9 @@ skillshare status --json                  # 含 agentSync/agentLinkedCount 状�
 
 ### 本項目配置方式（2026-08-16 確定）
 - 本項目**不使用 skillshare 項目級 agent**（`.skillshare/agents/` 已移除）
-- 正確做法：repo 級 agent 指令 = 根目錄 `AGENTS.md`，由 **agent-rules 工具**管理：
-  ```bash
-  ~/.agents/skills/agent-rules/agents_rule --project "$PWD" init   # 注入 base block + CLAUDE.md symlink + 註冊 managed-repos.txt
-  ~/.agents/skills/agent-rules/agents_rule --project "$PWD" docs    # scaffold docs/
-  ```
+- 正確做法：repo 級 agent 指令寫在根目錄 `AGENTS.md`，`CLAUDE.md` 為 symlink
 - 全局 agent 指令（跨機器/跨工具）走 `~/.agents/AGENTS.md`，由 `transfer_MAC/scripts/sync-ai-agent-configs.py render` 分發 symlink 到 codex/claude/gemini/opencode 的 AGENTS.md/CLAUDE.md/GEMINI.md
-- 已配置：`AGENTS.md`（base block + STS2 項目規則）、`docs/` 五件套、`~/.agents/managed-repos.txt` 已註冊
+- 已配置：`AGENTS.md`（STS2 項目規則）、`docs/` 五件套
 
 ## 10.5 正確的測試/迭代方法（2026-08-16 搜尋確認，取代之前錯誤的 Workshop 上傳流程）
 
